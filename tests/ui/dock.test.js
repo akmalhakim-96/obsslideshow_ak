@@ -106,13 +106,36 @@ const state = async () => (await fetch(BASE + '/state')).json();
         const r = await p2.evaluate(() => {
           const o = document.querySelector('#overlay').getBoundingClientRect();
           const h = document.querySelector('.help').getBoundingClientRect();
-          return { overlayBottom: o.bottom, helpTop: h.top, scroll: document.documentElement.scrollHeight > document.documentElement.clientHeight };
+          return { overlayBottom: o.bottom, helpTop: h.height ? h.top : Infinity, scroll: document.documentElement.scrollHeight > document.documentElement.clientHeight };
         });
         assert.ok(r.overlayBottom <= r.helpTop, `overlay overlaps help (${r.overlayBottom} > ${r.helpTop})`);
         assert.ok(!r.scroll, 'vertical scrollbar at 700x560 with no slides');
         await p2.screenshot({ path: path.join(ROOT, 'docs/dock-empty.png') });
         await p2.close();
       } finally { await stop(empty); }
+    });
+
+    await step('page never scrolls at any dock size; buttons stay visible', async () => {
+      const many = await startDemo(PORT + 2, 40);
+      try {
+        for (const [w, h] of [[705, 540], [400, 380], [320, 300], [700, 900], [1000, 450]]) {
+          const p3 = await browser.newPage({ viewport: { width: w, height: h } });
+          await p3.goto(`http://127.0.0.1:${PORT + 2}/dock`);
+          await p3.waitForSelector('#grid .thumb[data-slide="40"]');
+          const r = await p3.evaluate(() => {
+            const d = document.documentElement;
+            const show = document.querySelector('#btnShow').getBoundingClientRect();
+            const next = document.querySelector('#btnNext').getBoundingClientRect();
+            return { vs: d.scrollHeight > d.clientHeight, hs: d.scrollWidth > d.clientWidth,
+                     showVisible: show.bottom <= innerHeight && show.height > 20,
+                     nextVisible: next.bottom <= innerHeight };
+          });
+          assert.ok(!r.vs && !r.hs, `page scrolls at ${w}x${h}`);
+          assert.ok(r.showVisible && r.nextVisible, `buttons cut off at ${w}x${h}`);
+          if (w === 705) await p3.screenshot({ path: path.join(ROOT, 'docs/dock-fit.png') });
+          await p3.close();
+        }
+      } finally { await stop(many); }
     });
 
     console.log(`\nPASS ${results.length} checks`);

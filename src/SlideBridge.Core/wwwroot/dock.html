@@ -10,20 +10,25 @@
     --live: #e5243b; --prev: #3ddc84;
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.35 "Segoe UI", system-ui, Arial, sans-serif; overflow-x: hidden; }
-  header { background: var(--bg2); padding: 6px 10px; display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  /* The page always fits the dock exactly: only the thumbnail grid scrolls. */
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--fg); font: 13px/1.35 "Segoe UI", system-ui, Arial, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  header { flex: none; background: var(--bg2); padding: 5px 10px; display: flex; gap: 8px; align-items: center; justify-content: space-between; min-width: 0; }
+  header b { flex: none; }
   header b { font-size: 13px; }
   #status { font-size: 12px; color: var(--live); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
   #status.ok { color: var(--prev); }
-  main { padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+  main { flex: 1; min-height: 0; padding: 8px 10px; display: flex; flex-direction: column; gap: 7px; }
+  main > * { flex: none; }
   .lbl { font-size: 11px; color: var(--dim); letter-spacing: .5px; margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .top { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
-  .frame { border: 3px solid var(--prev); border-radius: 6px; background: #000; aspect-ratio: 16 / 9; overflow: hidden; position: relative; }
+  .top { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; align-items: start; }
+  .frame { border: 3px solid var(--prev); border-radius: 6px; background: #000; aspect-ratio: 16 / 9; max-height: clamp(54px, 30vh, 420px); width: 100%; overflow: hidden; position: relative; }
+  .top > div:last-child .frame { max-height: clamp(40px, 18vh, 240px); }
   .frame.live { border-color: var(--live); }
   .frame img { width: 100%; height: 100%; object-fit: contain; display: block; }
   .frame .empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--dim); font-size: 11px; padding: 4px; }
   .frame.black::after { content: "BLACK"; position: absolute; inset: 0; background: #000; color: #777; display: flex; align-items: center; justify-content: center; font-weight: 700; }
-  #notes { background: var(--bg2); border-radius: 4px; padding: 6px 8px; font-size: 12px; color: #c8cbd2; max-height: 72px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #notes { background: var(--bg2); border-radius: 4px; padding: 5px 8px; font-size: 12px; color: #c8cbd2; max-height: 3.3em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
   #notes:empty::before { content: "Tiada notes."; color: var(--dim); }
   .btns { display: grid; grid-template-columns: 1fr 2fr 1fr 1fr; gap: 6px; }
   .btns2 { display: grid; grid-template-columns: 1fr; }
@@ -35,8 +40,8 @@
   #btnShow:hover { background: #f03a50; }
   #btnBlack.on { background: #000; outline: 2px solid var(--fg); }
   #btnStart { padding: 6px 4px; font-size: 12px; }
-  .gridwrap { position: relative; }
-  #grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .gridwrap { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; padding-bottom: 2px; }
   .thumb { position: relative; border: 3px solid transparent; border-radius: 5px; padding: 0; background: #000; aspect-ratio: 16 / 9; overflow: hidden; cursor: pointer; }
   .thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
   .thumb .n { position: absolute; bottom: 2px; right: 3px; font-size: 11px; background: #000b; padding: 0 4px; border-radius: 3px; }
@@ -50,13 +55,15 @@
   #overlay.on { display: flex; }
   #grid.hidden { display: none; }
   #status.warn { color: #f3a712; }
-  .help { font-size: 11px; color: var(--dim); border-top: 1px solid #333; padding-top: 6px; }
+  .help { font-size: 11px; color: var(--dim); border-top: 1px solid #333; padding-top: 5px; }
+  @media (max-height: 560px) { .help { display: none; } }
+  @media (max-height: 420px) { #notes { display: none; } .lbl { font-size: 10px; margin-bottom: 1px; } button { padding: 6px 4px; } main { gap: 5px; padding: 6px 8px; } }
   kbd { background: var(--btn); border-radius: 3px; padding: 0 4px; color: #fff; font: 11px inherit; }
   @media (max-width: 380px) {
     .top { grid-template-columns: 1fr; }
     .btns { grid-template-columns: 1fr 1fr; }
     #btnShow { grid-column: 1 / -1; order: -1; }
-    #grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    #grid { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); }
   }
 </style>
 </head>
@@ -96,7 +103,8 @@
 <script>
 (() => {
   const $ = id => document.getElementById(id);
-  const COLS = 4;
+  // Rows in the grid depend on the dock width; ↑/↓ move by one row.
+  const cols = () => Math.max(1, getComputedStyle($('grid')).gridTemplateColumns.split(' ').length);
   let ws = null, st = null, preview = 0, builtFor = null, notesFor = null;
 
   function send(cmd) {
@@ -240,8 +248,8 @@
       case 'ArrowRight': case ' ': send({ cmd: 'next' }); break;
       case 'ArrowLeft': send({ cmd: 'prev' }); break;
       case 'b': case 'B': send({ cmd: 'black' }); break;
-      case 'ArrowDown': setPreview((preview || 0) + COLS); break;
-      case 'ArrowUp': setPreview((preview || 1) - COLS); break;
+      case 'ArrowDown': setPreview((preview || 0) + cols()); break;
+      case 'ArrowUp': setPreview((preview || 1) - cols()); break;
       default: handled = false;
     }
     if (handled) e.preventDefault();
