@@ -1,0 +1,109 @@
+name: Build SlideBridge
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Unit + server tests
+        run: dotnet test tests/SlideBridge.Tests
+      - name: Build demo host
+        run: dotnet build src/SlideBridge.Demo
+      - name: Dock UI test (Playwright)
+        run: |
+          cd tests/ui
+          npm install --no-save playwright@1.48.2
+          npx playwright install --with-deps chromium
+          node dock.test.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dock-screenshot
+          path: docs/dock-demo.png
+          if-no-files-found: ignore
+
+  windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Work out version
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -like 'refs/tags/v*') { $v = $env:GITHUB_REF_NAME.TrimStart('v') }
+          else { $v = ([xml](Get-Content src/SlideBridge/SlideBridge.csproj)).Project.PropertyGroup.Version | Select-Object -First 1 }
+          "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append
+          Write-Host "Version $v"
+
+      - name: Publish (self-contained, single file)
+        run: >
+          dotnet publish src/SlideBridge/SlideBridge.csproj -c Release -r win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:DebugType=none
+          -p:Version=${{ env.VERSION }}
+          -o publish
+
+      - name: Self-test (server + demo slides)
+        shell: pwsh
+        run: |
+          $p = Start-Process publish\SlideBridge.exe -ArgumentList '--selftest' -PassThru -Wait
+          Get-Content "$env:LOCALAPPDATA\SlideBridge\log.txt" -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { Write-Host "selftest failed: $($p.ExitCode)"; exit 1 }
+
+      - name: Smoke test (tray app starts, serves dock, no PowerPoint)
+        shell: pwsh
+        run: |
+          $p = Start-Process publish\SlideBridge.exe -PassThru
+          Start-Sleep -Seconds 8
+          if ($p.HasExited) { Write-Host "exited early: $($p.ExitCode)"; Get-Content "$env:LOCALAPPDATA\SlideBridge\log.txt"; exit 1 }
+          $s = Invoke-RestMethod http://127.0.0.1:8765/state
+          $s | ConvertTo-Json
+          if (-not $s.error) { Write-Host "expected an error state without PowerPoint"; exit 1 }
+          Stop-Process -Id $p.Id
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc "/DAppVersion=$env:VERSION" "/DSourceDir=..\publish" installer\SlideBridge.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item "dist\SlideBridge-Setup-$env:VERSION.exe" "dist\SlideBridge-Setup.exe"
+          Compress-Archive -Path publish\SlideBridge.exe -DestinationPath "dist\SlideBridge-Portable-$env:VERSION.zip"
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SlideBridge-${{ env.VERSION }}
+          path: dist/*
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/SlideBridge-Setup.exe
+            dist/SlideBridge-Setup-${{ env.VERSION }}.exe
+            dist/SlideBridge-Portable-${{ env.VERSION }}.zip

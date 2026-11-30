@@ -1,0 +1,113 @@
+# OBS Slideshow — SlideBridge
+
+Panel dalam OBS untuk operator: **tengok slide dulu (PREVIEW), baru hantar ke LIVE**.
+Slide PowerPoint (dan Canva melalui PowerPoint) main dengan **animasi dan video penuh**, sebab yang ditangkap OBS ialah slideshow PowerPoint sebenar.
+
+![Panel OBS](docs/mockup-panel-obs.png)
+
+## Cara ia berfungsi
+
+```
+[PowerPoint]  <-- kawal -->  [SlideBridge (tray)]  <-- 127.0.0.1:8765 -->  [Panel dalam OBS]
+     |
+     +-- tetingkap slideshow --> OBS Window Capture (gambar) + Application Audio Capture (bunyi)
+```
+
+- **SlideBridge** ialah app kecil di system tray Windows. Ia kawal PowerPoint yang sedang dibuka.
+- **Panel** ialah Custom Browser Dock dalam OBS.
+- Klik thumbnail = **preview sahaja**, penonton tak nampak apa-apa berubah.
+- **SHOW ▶ LIVE** = PowerPoint lompat ke slide itu, dan animasi atau video terus main.
+
+## Keperluan
+
+- Windows 10/11
+- Microsoft PowerPoint desktop (Office 2016 / 2019 / 2021 / 365). PowerPoint Online tak boleh digunakan.
+- OBS Studio 28 atau lebih baru
+
+## Pasang
+
+1. Muat turun `SlideBridge-Setup.exe` dari [Releases](https://github.com/akmalhakim-96/obsslideshow_ak/releases/latest).
+2. Jalankan installer. Tak perlu admin.
+3. Ikon SlideBridge akan keluar di system tray (tepi jam).
+
+## Setup dalam OBS (sekali sahaja)
+
+1. **Tambah panel**
+   - OBS → menu **Docks → Custom Browser Docks…**
+   - Dock Name: `Slideshow`, URL: `http://127.0.0.1:8765/dock`, tekan **Apply**.
+   - Seret panel tu ke mana-mana tempat dalam OBS.
+2. **Mulakan slideshow sekali** supaya tetingkapnya wujud. Buka fail `.pptx` dalam PowerPoint, kemudian tekan **MULA SLIDESHOW** dalam panel.
+3. **Tangkap gambar slide**
+   - Dalam scene, tambah **Window Capture**.
+   - Window: `[POWERPNT.EXE]: PowerPoint Slide Show - …`
+   - Capture Method: **Windows 10 (1903 and up)**.
+   - Tick **Client area**. Kalau perlu, guna Transform → Fit to screen (Ctrl+F).
+4. **Tangkap bunyi video dalam slide**
+   - Tambah **Application Audio Capture (BETA)**.
+   - Window: `[POWERPNT.EXE]`.
+
+Slideshow sengaja dibuka dalam **tetingkap** (bukan full screen) supaya skrin operator tak tertutup. OBS tetap tangkap dengan jelas.
+
+## Slide dari Canva
+
+Dalam Canva, pergi ke **Share → Download → Microsoft PowerPoint (.pptx)**, kemudian buka fail tu dalam PowerPoint.
+Kebanyakan animasi dan video akan ikut sekali. Ada sesetengah efek khas Canva yang mungkin berubah, jadi semak slide tu sekali sebelum live.
+
+## Guna semasa live
+
+| Butang / kekunci | Fungsi |
+|---|---|
+| Klik thumbnail, `↑` `↓` | Pilih slide untuk PREVIEW (live tak berubah) |
+| **SHOW ▶ LIVE**, `Enter` | Hantar slide preview ke live; preview terus lompat ke slide seterusnya |
+| **NEXT ▶**, `→`, `Space` | Animasi atau slide seterusnya (sama macam klik dalam PowerPoint) |
+| **◀ PREV**, `←` | Langkah sebelum |
+| **BLACK**, `B` | Skrin hitam (tekan sekali lagi untuk kembali) |
+| **MULA / HENTI SLIDESHOW** | Buka atau tutup tetingkap slideshow |
+
+Untuk guna kekunci, klik dulu di dalam panel supaya panel aktif.
+Bingkai **merah** = slide LIVE, bingkai **hijau** = slide PREVIEW.
+
+Thumbnail akan dikemas kini sendiri bila fail `.pptx` disimpan (Ctrl+S).
+
+## Masalah biasa
+
+| Masalah | Penyelesaian |
+|---|---|
+| Panel tulis "Terputus" | SlideBridge tak berjalan. Buka SlideBridge dari Start Menu. |
+| "PowerPoint belum dibuka" | Buka fail `.pptx` dalam PowerPoint desktop. |
+| "PowerPoint sedang sibuk" | Tutup dialog yang terbuka dalam PowerPoint (Save As, Print, dan lain-lain). |
+| "Port 8765 sedang digunakan" | Ada app lain guna port 8765. Tutup app tu, atau restart PC. |
+| Video slide tiada bunyi di stream | Tambah Application Audio Capture untuk `POWERPNT.EXE`. |
+| Window Capture hitam | Tukar Capture Method ke **Windows 10 (1903 and up)**. |
+
+Log disimpan di `%LocalAppData%\SlideBridge\log.txt`.
+
+## Senarai semak ujian (dengan PowerPoint sebenar)
+
+- [ ] Buka `.pptx` → panel tunjuk semua thumbnail dan nama fail
+- [ ] Klik thumbnail → PREVIEW berubah, slideshow / stream **tak** berubah
+- [ ] SHOW → slideshow lompat ke slide itu, bingkai merah pindah
+- [ ] NEXT pada slide beranimasi → animasi main satu demi satu
+- [ ] Slide ada video → video main dan bunyi masuk OBS
+- [ ] BLACK → skrin hitam, tekan lagi → kembali
+- [ ] Tutup PowerPoint → panel tunjuk mesej; buka semula → panel pulih sendiri
+- [ ] Fail Canva (.pptx) → animasi utama masih ada
+
+---
+
+## Untuk developer
+
+```
+src/SlideBridge.Core   server HTTP/WebSocket, state, panel (wwwroot/dock.html), DemoController   (net8.0)
+src/SlideBridge        app tray Windows + PowerPointController (COM)                              (net8.0-windows)
+src/SlideBridge.Demo   server dengan slide palsu untuk cuba panel tanpa PowerPoint                (net8.0)
+tests/                 xUnit (Core) + ujian UI Playwright (tests/ui/dock.test.js)
+```
+
+- Cuba panel tanpa PowerPoint: `dotnet run --project src/SlideBridge.Demo`, kemudian buka `http://127.0.0.1:8765/dock`.
+- Ujian: `dotnet test tests/SlideBridge.Tests`, kemudian `dotnet build src/SlideBridge.Demo && node tests/ui/dock.test.js`.
+- Keluaran baru: tukar `<Version>` dalam `src/SlideBridge/SlideBridge.csproj`, lepas tu `git tag v1.0.1 && git push origin v1.0.1`. GitHub Actions akan bina `SlideBridge-Setup.exe` dan letak dalam Release.
+
+Protokol WebSocket (`/ws`):
+- Server → panel: `{"type":"state","presentation":"x.pptx","slideCount":12,"liveSlide":3,"running":true,"black":false,"thumbVersion":"…","error":null}`
+- Panel → server: `{"cmd":"show","slide":5}`, `{"cmd":"next"}`, `prev`, `black`, `start`, `stop`, `refresh`
