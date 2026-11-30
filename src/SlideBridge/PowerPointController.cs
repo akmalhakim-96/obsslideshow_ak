@@ -121,10 +121,18 @@ public sealed class PowerPointController : IPresentationController, IDisposable
         var prevFocus = GetForegroundWindow();
         var settings = pres.SlideShowSettings;
         int oldType = settings.ShowType;
+        int? oldScroll = null;
+        try { oldScroll = settings.ShowScrollbar; } catch { }
         settings.ShowType = ppShowTypeWindow;
+        // Hide the navigation bar at the bottom of the windowed show so OBS captures only the slide.
+        try { settings.ShowScrollbar = 0; } catch { }
         dynamic win;
         try { win = settings.Run(); }
-        finally { try { settings.ShowType = oldType; } catch { } }
+        finally
+        {
+            try { settings.ShowType = oldType; } catch { }
+            if (oldScroll != null) try { settings.ShowScrollbar = oldScroll.Value; } catch { }
+        }
         try
         {
             float slideW = pres.PageSetup.SlideWidth, slideH = pres.PageSetup.SlideHeight;
