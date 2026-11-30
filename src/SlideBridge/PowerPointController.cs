@@ -15,6 +15,7 @@ public sealed class PowerPointController : IPresentationController, IDisposable
     const int MK_E_UNAVAILABLE = unchecked((int)0x800401E3);
     public const string NoPresentation = "Tiada presentation dibuka dalam PowerPoint";
     public const string NotRunning = "PowerPoint belum dibuka. Buka fail .pptx dalam PowerPoint.";
+    public const string CannotAttach = "PowerPoint terbuka tetapi SlideBridge tidak dapat sambung. Pastikan PowerPoint dan SlideBridge TIDAK dibuka sebagai Administrator, kemudian tutup dan buka semula PowerPoint.";
 
     readonly StaDispatcher _sta = new();
     dynamic? _app;
@@ -47,7 +48,8 @@ public sealed class PowerPointController : IPresentationController, IDisposable
     SlideState ReadStateCore()
     {
         var app = App();
-        if (app == null) return new SlideState(null, 0, 0, false, false, "", NotRunning);
+        if (app == null)
+            return new SlideState(null, 0, 0, false, false, "", PowerPointProcessRunning() ? CannotAttach : NotRunning);
         var pres = Presentation();
         if (pres == null) return new SlideState(null, 0, 0, false, false, "", NoPresentation);
 
@@ -168,11 +170,51 @@ public sealed class PowerPointController : IPresentationController, IDisposable
             try { _ = _app.Presentations.Count; return _app; }
             catch { _app = null; }
         }
-        if (CLSIDFromProgID("PowerPoint.Application", out var clsid) != 0) return null;
+        if (CLSIDFromProgID("PowerPoint.Application", out var clsid) != 0)
+        {
+            LogOnce("PowerPoint.Application is not registered (is desktop PowerPoint installed?)");
+            return null;
+        }
         int hr = GetActiveObject(ref clsid, IntPtr.Zero, out var obj);
-        if (hr == MK_E_UNAVAILABLE || hr != 0 || obj == null) return null;
-        _app = obj;
-        return _app;
+        if (hr == 0 && obj != null) { _app = obj; LogOnce("attached via running object table"); return _app; }
+
+        // Office only registers in the running object table some time after it starts (or after it
+        // first loses focus). PowerPoint is a single-instance COM server, so when its process is
+        // already running, CreateInstance hands back that same instance instead of starting a new one.
+        if (!PowerPointProcessRunning())
+        {
+            if (hr != MK_E_UNAVAILABLE) LogOnce($"GetActiveObject failed 0x{hr:X8}");
+            return null;
+        }
+        try
+        {
+            var type = Type.GetTypeFromProgID("PowerPoint.Application");
+            if (type != null && Activator.CreateInstance(type) is { } inst)
+            {
+                _app = inst;
+                LogOnce("attached via CreateInstance to running PowerPoint");
+                return _app;
+            }
+        }
+        catch (Exception ex)
+        {
+            LogOnce($"attach failed (GetActiveObject 0x{hr:X8}): {ex.Message}");
+        }
+        return null;
+    }
+
+    static bool PowerPointProcessRunning()
+    {
+        try { return System.Diagnostics.Process.GetProcessesByName("POWERPNT").Length > 0; }
+        catch { return false; }
+    }
+
+    string? _lastLog;
+    void LogOnce(string msg)
+    {
+        if (msg == _lastLog) return;
+        _lastLog = msg;
+        Log.Write("PowerPoint: " + msg);
     }
 
     static T Retry<T>(Func<T> fn)

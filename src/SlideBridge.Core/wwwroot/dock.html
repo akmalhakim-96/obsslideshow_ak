@@ -46,8 +46,10 @@
   .thumb.live { border-color: var(--live); }
   .thumb.live .tag.l { display: block; background: var(--live); color: #fff; }
   .thumb.live.preview .tag.p { display: none; }
-  #overlay { display: none; position: absolute; inset: 0; min-height: 80px; background: #272a33ee; align-items: center; justify-content: center; text-align: center; padding: 12px; color: #ffd0d6; font-weight: 600; }
+  #overlay { display: none; min-height: 56px; background: #3a2a1a; border: 1px solid #f3a712; border-radius: 6px; align-items: center; justify-content: center; text-align: center; padding: 10px 12px; color: #ffe2b0; font-weight: 600; }
   #overlay.on { display: flex; }
+  #grid.hidden { display: none; }
+  #status.warn { color: #f3a712; }
   .help { font-size: 11px; color: var(--dim); border-top: 1px solid #333; padding-top: 6px; }
   kbd { background: var(--btn); border-radius: 3px; padding: 0 4px; color: #fff; font: 11px inherit; }
   @media (max-width: 380px) {
@@ -173,8 +175,8 @@
     st = s;
     const status = $('status');
     if (s.error) {
-      status.className = '';
-      status.textContent = '● Bersambung — ' + s.error;
+      status.className = 'warn';
+      status.textContent = '● SlideBridge OK — ' + s.error;
     } else {
       status.className = 'ok';
       status.textContent = `● Bersambung — ${s.presentation || '?'} (${s.slideCount} slide)`;
@@ -184,6 +186,7 @@
     const showOverlay = !!s.error || s.slideCount < 1;
     ov.textContent = s.error || 'Tiada slide. Buka fail .pptx dalam PowerPoint.';
     ov.classList.toggle('on', showOverlay);
+    $('grid').classList.toggle('hidden', showOverlay);
 
     if (builtFor !== s.thumbVersion + '|' + s.slideCount) {
       buildGrid();

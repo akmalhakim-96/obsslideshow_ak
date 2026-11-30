@@ -9,8 +9,8 @@ const ROOT = path.resolve(__dirname, '../..');
 const PORT = 18800;
 const BASE = `http://127.0.0.1:${PORT}`;
 
-function startDemo() {
-  const p = spawn('dotnet', [path.join(ROOT, 'src/SlideBridge.Demo/bin/Debug/net8.0/SlideBridge.Demo.dll'), String(PORT), '8'],
+function startDemo(port = PORT, count = 8) {
+  const p = spawn('dotnet', [path.join(ROOT, 'src/SlideBridge.Demo/bin/Debug/net8.0/SlideBridge.Demo.dll'), String(port), String(count)],
     { stdio: ['ignore', 'pipe', 'inherit'] });
   return new Promise((resolve, reject) => {
     p.stdout.on('data', d => { if (String(d).includes('SlideBridge demo')) resolve(p); });
@@ -97,6 +97,24 @@ const state = async () => (await fetch(BASE + '/state')).json();
       demo = await startDemo();
       await page.waitForFunction(() => document.querySelector('#status').textContent.includes('Bersambung'), null, { timeout: 4000 });
     });
+    await step('empty presentation message does not overlap help text, no scrollbar', async () => {
+      const empty = await startDemo(PORT + 1, 0);
+      try {
+        const p2 = await browser.newPage({ viewport: { width: 700, height: 560 } });
+        await p2.goto(`http://127.0.0.1:${PORT + 1}/dock`);
+        await p2.waitForSelector('#overlay.on');
+        const r = await p2.evaluate(() => {
+          const o = document.querySelector('#overlay').getBoundingClientRect();
+          const h = document.querySelector('.help').getBoundingClientRect();
+          return { overlayBottom: o.bottom, helpTop: h.top, scroll: document.documentElement.scrollHeight > document.documentElement.clientHeight };
+        });
+        assert.ok(r.overlayBottom <= r.helpTop, `overlay overlaps help (${r.overlayBottom} > ${r.helpTop})`);
+        assert.ok(!r.scroll, 'vertical scrollbar at 700x560 with no slides');
+        await p2.screenshot({ path: path.join(ROOT, 'docs/dock-empty.png') });
+        await p2.close();
+      } finally { await stop(empty); }
+    });
+
     console.log(`\nPASS ${results.length} checks`);
   } catch (e) {
     console.error('FAIL', e.message);
