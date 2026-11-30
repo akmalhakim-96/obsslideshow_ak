@@ -106,7 +106,7 @@ tests/                 xUnit (Core) + ujian UI Playwright (tests/ui/dock.test.js
 
 - Cuba panel tanpa PowerPoint: `dotnet run --project src/SlideBridge.Demo`, kemudian buka `http://127.0.0.1:8765/dock`.
 - Ujian: `dotnet test tests/SlideBridge.Tests`, kemudian `dotnet build src/SlideBridge.Demo && node tests/ui/dock.test.js`.
-- Keluaran baru: tukar `<Version>` dalam `src/SlideBridge/SlideBridge.csproj`, lepas tu `git tag v1.0.1 && git push origin v1.0.1`. GitHub Actions akan bina `SlideBridge-Setup.exe` dan letak dalam Release.
+- Keluaran baru: tukar `<Version>` dalam `src/SlideBridge/SlideBridge.csproj`, kemudian jalankan workflow **Build SlideBridge** secara manual (Actions → Run workflow) atau push tag `v1.0.1`. GitHub Actions akan bina `SlideBridge-Setup.exe` dan cipta Release.
 
 Protokol WebSocket (`/ws`):
 - Server → panel: `{"type":"state","presentation":"x.pptx","slideCount":12,"liveSlide":3,"running":true,"black":false,"thumbVersion":"…","error":null}`
