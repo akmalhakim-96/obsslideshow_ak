@@ -11,6 +11,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{7CFBCC5E
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SlideBridge.Tests", "tests\SlideBridge.Tests\SlideBridge.Tests.csproj", "{AC799CEB-350F-4ACF-8550-3E7F57164813}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SlideBridge.Demo", "src\SlideBridge.Demo\SlideBridge.Demo.csproj", "{069675E1-B780-4988-AAE8-7B15E2514714}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -28,9 +30,14 @@ Global
 		{AC799CEB-350F-4ACF-8550-3E7F57164813}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{AC799CEB-350F-4ACF-8550-3E7F57164813}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{AC799CEB-350F-4ACF-8550-3E7F57164813}.Release|Any CPU.Build.0 = Release|Any CPU
+		{069675E1-B780-4988-AAE8-7B15E2514714}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{069675E1-B780-4988-AAE8-7B15E2514714}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{069675E1-B780-4988-AAE8-7B15E2514714}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{069675E1-B780-4988-AAE8-7B15E2514714}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{70C47A99-B7F3-4EE3-AFBF-A4E2DE1D01F9} = {71ED43E6-D148-47F0-901E-6D08D7B1008A}
 		{AC799CEB-350F-4ACF-8550-3E7F57164813} = {7CFBCC5E-08FF-4C6E-8DDA-C6F6A95BBC85}
+		{069675E1-B780-4988-AAE8-7B15E2514714} = {71ED43E6-D148-47F0-901E-6D08D7B1008A}
 	EndGlobalSection
 EndGlobal
