@@ -65,6 +65,15 @@ Kebanyakan animasi dan video akan ikut sekali. Ada sesetengah efek khas Canva ya
 | **MULA / HENTI SLIDESHOW** | Buka atau tutup tetingkap slideshow |
 
 Untuk guna kekunci, klik dulu di dalam panel supaya panel aktif.
+
+### Pointer / clicker USB
+
+Cucuk dongle USB pointer. Bila slideshow sedang berjalan, butang **next** pointer = NEXT, butang **back** = PREV,
+**walaupun OBS atau tetingkap lain yang aktif**. Tak perlu setup apa-apa.
+
+- Pointer kebanyakannya hantar kekunci Page Down / Page Up. SlideBridge tangkap kekunci ini **hanya semasa slideshow berjalan**, jadi bila tiada slideshow, Page Up/Down di app lain berfungsi seperti biasa.
+- Nak matikan: klik kanan ikon SlideBridge di tray, kemudian buang tanda **Kawal dengan pointer/clicker**.
+- Kalau pointer awak tak gerakkan slide, mungkin ia hantar kekunci lain (contohnya anak panah). Beritahu jenama atau model pointer tu.
 Bingkai **merah** = slide LIVE, bingkai **hijau** = slide PREVIEW.
 
 Thumbnail akan dikemas kini sendiri bila fail `.pptx` disimpan (Ctrl+S).

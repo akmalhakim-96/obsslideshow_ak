@@ -97,7 +97,7 @@
   </div>
   <div class="help">
     Klik thumbnail = preview sahaja (live tak berubah). Merah = LIVE, hijau = PREVIEW.<br>
-    <kbd>Enter</kbd> show &nbsp;<kbd>→</kbd>/<kbd>Space</kbd> next &nbsp;<kbd>←</kbd> prev &nbsp;<kbd>B</kbd> black &nbsp;<kbd>↑</kbd><kbd>↓</kbd> pilih preview
+    <kbd>Enter</kbd> show &nbsp;<kbd>→</kbd>/<kbd>Space</kbd>/pointer next &nbsp;<kbd>←</kbd> prev &nbsp;<kbd>B</kbd> black &nbsp;<kbd>↑</kbd><kbd>↓</kbd> pilih preview
   </div>
 </main>
 <script>
@@ -245,8 +245,8 @@
     let handled = true;
     switch (e.key) {
       case 'Enter': show(); break;
-      case 'ArrowRight': case ' ': send({ cmd: 'next' }); break;
-      case 'ArrowLeft': send({ cmd: 'prev' }); break;
+      case 'ArrowRight': case ' ': case 'PageDown': send({ cmd: 'next' }); break;
+      case 'ArrowLeft': case 'PageUp': send({ cmd: 'prev' }); break;
       case 'b': case 'B': send({ cmd: 'black' }); break;
       case 'ArrowDown': setPreview((preview || 0) + cols()); break;
       case 'ArrowUp': setPreview((preview || 1) - cols()); break;

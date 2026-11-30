@@ -11,6 +11,9 @@ sealed class TrayApp : IDisposable
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     readonly NotifyIcon _icon;
     readonly ToolStripMenuItem _autostart;
+    readonly ToolStripMenuItem _clickerItem;
+    ClickerHook? _clicker;
+    const string SettingsKey = @"Software\SlideBridge";
     readonly PowerPointController _ppt = new();
     readonly SlideHub _hub;
     readonly CancellationTokenSource _cts = new();
@@ -31,6 +34,12 @@ sealed class TrayApp : IDisposable
         });
         _autostart = new ToolStripMenuItem("Mula bersama Windows", null, (_, _) => ToggleAutostart()) { Checked = IsAutostart() };
         menu.Items.Add(_autostart);
+        _clickerItem = new ToolStripMenuItem("Kawal dengan pointer/clicker (Page Up / Page Down)", null, (_, _) => ToggleClicker())
+        {
+            Checked = ClickerSetting(),
+            ToolTipText = "Bila slideshow berjalan, pointer USB gerakkan slide walaupun OBS atau tetingkap lain yang aktif.",
+        };
+        menu.Items.Add(_clickerItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Keluar", null, (_, _) => Quit());
 
@@ -60,6 +69,7 @@ sealed class TrayApp : IDisposable
             return false;
         }
         _ = Task.Run(() => _hub.RunAsync(TimeSpan.FromMilliseconds(300), _cts.Token));
+        _clicker = new ClickerHook(_hub) { Enabled = _clickerItem.Checked };
         Log.Write("started " + BridgeServer.DockUrl());
         _icon.ShowBalloonTip(3000, "SlideBridge berjalan", "Panel OBS: " + BridgeServer.DockUrl(), ToolTipIcon.Info);
         return true;
@@ -92,6 +102,20 @@ sealed class TrayApp : IDisposable
         _autostart.Checked = IsAutostart();
     }
 
+    static bool ClickerSetting()
+    {
+        using var k = Registry.CurrentUser.OpenSubKey(SettingsKey);
+        return (k?.GetValue("Clicker") as int? ?? 1) != 0;
+    }
+
+    void ToggleClicker()
+    {
+        bool on = !_clickerItem.Checked;
+        using (var k = Registry.CurrentUser.CreateSubKey(SettingsKey)) k.SetValue("Clicker", on ? 1 : 0, RegistryValueKind.DWord);
+        _clickerItem.Checked = on;
+        if (_clicker != null) _clicker.Enabled = on;
+    }
+
     static Icon LoadIcon()
     {
         using var s = typeof(TrayApp).Assembly.GetManifestResourceStream("icon.ico");
@@ -107,6 +131,7 @@ sealed class TrayApp : IDisposable
     public void Dispose()
     {
         _cts.Cancel();
+        _clicker?.Dispose();
         try { if (_server != null) Task.Run(() => _server.StopAsync()).Wait(3000); } catch { }
         _ppt.Dispose();
         _icon.Dispose();

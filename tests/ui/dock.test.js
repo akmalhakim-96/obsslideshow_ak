@@ -60,6 +60,13 @@ const state = async () => (await fetch(BASE + '/state')).json();
       await page.waitForSelector('.thumb[data-slide="6"].live');
     });
 
+    await step('clicker keys PageDown/PageUp = next/prev', async () => {
+      await page.keyboard.press('PageDown');
+      await page.waitForSelector('.thumb[data-slide="7"].live');
+      await page.keyboard.press('PageUp');
+      await page.waitForSelector('.thumb[data-slide="6"].live');
+    });
+
     await step('ArrowDown moves preview a row, Enter shows it', async () => {
       await page.click('#grid .thumb[data-slide="1"]');
       await page.keyboard.press('ArrowDown');
