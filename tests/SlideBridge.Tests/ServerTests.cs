@@ -80,6 +80,23 @@ public class ServerTests : IAsyncLifetime
         await Assert.ThrowsAsync<IOException>(() => BridgeServer.StartAsync(hub2, _port));
     }
 
+    [Fact]
+    public async Task WebSocket_from_foreign_website_is_rejected()
+    {
+        using var ws = new ClientWebSocket();
+        ws.Options.SetRequestHeader("Origin", "https://evil.example");
+        await Assert.ThrowsAsync<WebSocketException>(() => ws.ConnectAsync(new Uri($"ws://127.0.0.1:{_port}/ws"), default));
+    }
+
+    [Fact]
+    public async Task WebSocket_from_dock_origin_is_accepted()
+    {
+        using var ws = new ClientWebSocket();
+        ws.Options.SetRequestHeader("Origin", $"http://127.0.0.1:{_port}");
+        await ws.ConnectAsync(new Uri($"ws://127.0.0.1:{_port}/ws"), default);
+        Assert.Contains("\"type\":\"state\"", await Receive(ws));
+    }
+
     static async Task<string> Receive(ClientWebSocket ws)
     {
         var buf = new byte[8192];

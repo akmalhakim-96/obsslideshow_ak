@@ -84,13 +84,14 @@ public sealed class PowerPointController : IPresentationController, IDisposable
                 break;
             case CommandKind.Show:
                 win ??= StartShow(pres);
+                Unblack(win);
                 win.View.GotoSlide(c.Slide);
                 break;
             case CommandKind.Next:
-                if (win == null) StartShow(pres); else win.View.Next();
+                if (win == null) StartShow(pres); else { Unblack(win); win.View.Next(); }
                 break;
             case CommandKind.Prev:
-                win?.View.Previous();
+                if (win != null) { Unblack(win); win.View.Previous(); }
                 break;
             case CommandKind.Black:
                 if (win != null)
@@ -103,6 +104,13 @@ public sealed class PowerPointController : IPresentationController, IDisposable
                 win?.View.Exit();
                 break;
         }
+    }
+
+    /// <summary>Moving to another slide always leaves black screen, like the demo controller.</summary>
+    static void Unblack(dynamic win)
+    {
+        int state = win.View.State;
+        if (state == ppSlideShowBlackScreen) win.View.State = ppSlideShowRunning;
     }
 
     /// <summary>Starts a windowed (not fullscreen) slideshow and gives focus back to whatever had it (OBS).</summary>

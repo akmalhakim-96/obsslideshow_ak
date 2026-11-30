@@ -18,6 +18,7 @@ static class Program
         }
 
         ApplicationConfiguration.Initialize();
+        SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
         using var tray = new TrayApp();
         if (!tray.Start()) return 2;
         Application.Run();

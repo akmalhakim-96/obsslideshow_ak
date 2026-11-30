@@ -49,7 +49,8 @@ sealed class TrayApp : IDisposable
     {
         try
         {
-            _server = BridgeServer.StartAsync(_hub).GetAwaiter().GetResult();
+            // Run off the UI thread: awaiting Kestrel startup on the WinForms context would deadlock.
+            _server = Task.Run(() => BridgeServer.StartAsync(_hub)).GetAwaiter().GetResult();
         }
         catch (IOException ex)
         {
@@ -106,7 +107,7 @@ sealed class TrayApp : IDisposable
     public void Dispose()
     {
         _cts.Cancel();
-        try { _server?.StopAsync().GetAwaiter().GetResult(); } catch { }
+        try { if (_server != null) Task.Run(() => _server.StopAsync()).Wait(3000); } catch { }
         _ppt.Dispose();
         _icon.Dispose();
     }

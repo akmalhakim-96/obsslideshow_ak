@@ -34,6 +34,7 @@ public static class BridgeServer
         app.Map("/ws", async ctx =>
         {
             if (!ctx.WebSockets.IsWebSocketRequest) { ctx.Response.StatusCode = 400; return; }
+            if (!OriginAllowed(ctx.Request.Headers.Origin.ToString(), port)) { ctx.Response.StatusCode = 403; return; }
             using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
             await RunClient(ws, hub, ctx.RequestAborted);
         });
@@ -54,6 +55,12 @@ public static class BridgeServer
         }
         return app;
     }
+
+    /// <summary>Only the dock itself (or a non-browser client with no Origin) may control slides,
+    /// so a random website open in a browser can't drive the presentation.</summary>
+    static bool OriginAllowed(string origin, int port) =>
+        string.IsNullOrEmpty(origin) ||
+        origin == $"http://127.0.0.1:{port}" || origin == $"http://localhost:{port}";
 
     static IResult Image(SlideHub hub, int n, bool large)
     {
