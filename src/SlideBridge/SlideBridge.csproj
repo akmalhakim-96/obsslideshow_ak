@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ApplicationIcon>icon.ico</ApplicationIcon>
+    <AssemblyName>SlideBridge</AssemblyName>
+    <Version>1.0.0</Version>
+    <Product>SlideBridge</Product>
+    <Description>OBS slideshow controller for PowerPoint</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="icon.ico" LogicalName="icon.ico" />
+    <ProjectReference Include="..\SlideBridge.Core\SlideBridge.Core.csproj" />
+  </ItemGroup>
+</Project>

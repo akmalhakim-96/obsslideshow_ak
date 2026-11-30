@@ -1,0 +1,113 @@
+using System.Diagnostics;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Win32;
+using SlideBridge.Core;
+
+namespace SlideBridge;
+
+/// <summary>Tray icon that hosts the bridge server and the PowerPoint controller.</summary>
+sealed class TrayApp : IDisposable
+{
+    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    readonly NotifyIcon _icon;
+    readonly ToolStripMenuItem _autostart;
+    readonly PowerPointController _ppt = new();
+    readonly SlideHub _hub;
+    readonly CancellationTokenSource _cts = new();
+    readonly SynchronizationContext _ui;
+    WebApplication? _server;
+
+    public TrayApp()
+    {
+        _ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
+        _hub = new SlideHub(_ppt, Path.Combine(Log.Dir, "thumbs"));
+
+        var menu = new ContextMenuStrip();
+        menu.Items.Add("Buka panel (pelayar)", null, (_, _) => OpenDock());
+        menu.Items.Add("Salin URL dock untuk OBS", null, (_, _) =>
+        {
+            Clipboard.SetText(BridgeServer.DockUrl());
+            _icon!.ShowBalloonTip(2000, "SlideBridge", "URL disalin: " + BridgeServer.DockUrl(), ToolTipIcon.Info);
+        });
+        _autostart = new ToolStripMenuItem("Mula bersama Windows", null, (_, _) => ToggleAutostart()) { Checked = IsAutostart() };
+        menu.Items.Add(_autostart);
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Keluar", null, (_, _) => Quit());
+
+        _icon = new NotifyIcon
+        {
+            Icon = LoadIcon(),
+            Text = "SlideBridge",
+            ContextMenuStrip = menu,
+            Visible = true,
+        };
+        _icon.DoubleClick += (_, _) => OpenDock();
+        _hub.StateChanged += s => _ui.Post(_ => UpdateTooltip(s), null);
+    }
+
+    public bool Start()
+    {
+        try
+        {
+            _server = BridgeServer.StartAsync(_hub).GetAwaiter().GetResult();
+        }
+        catch (IOException ex)
+        {
+            Log.Write("port in use: " + ex.Message);
+            _icon.ShowBalloonTip(5000, "SlideBridge", $"Port {BridgeServer.DefaultPort} sedang digunakan. SlideBridge tidak dapat bermula.", ToolTipIcon.Error);
+            Thread.Sleep(5000);
+            return false;
+        }
+        _ = Task.Run(() => _hub.RunAsync(TimeSpan.FromMilliseconds(300), _cts.Token));
+        Log.Write("started " + BridgeServer.DockUrl());
+        _icon.ShowBalloonTip(3000, "SlideBridge berjalan", "Panel OBS: " + BridgeServer.DockUrl(), ToolTipIcon.Info);
+        return true;
+    }
+
+    void UpdateTooltip(SlideState s)
+    {
+        var text = s.Error != null ? "SlideBridge — " + s.Error
+            : $"SlideBridge — {s.Presentation} ({s.SlideCount} slide){(s.Running ? $", live {s.LiveSlide}" : "")}";
+        _icon.Text = text.Length > 63 ? text[..63] : text;
+    }
+
+    public static void OpenDock()
+    {
+        try { Process.Start(new ProcessStartInfo(BridgeServer.DockUrl()) { UseShellExecute = true }); }
+        catch (Exception ex) { Log.Write("open dock: " + ex.Message); }
+    }
+
+    static bool IsAutostart()
+    {
+        using var k = Registry.CurrentUser.OpenSubKey(RunKey);
+        return k?.GetValue("SlideBridge") != null;
+    }
+
+    void ToggleAutostart()
+    {
+        using var k = Registry.CurrentUser.CreateSubKey(RunKey);
+        if (IsAutostart()) k.DeleteValue("SlideBridge", false);
+        else k.SetValue("SlideBridge", $"\"{Environment.ProcessPath}\"");
+        _autostart.Checked = IsAutostart();
+    }
+
+    static Icon LoadIcon()
+    {
+        using var s = typeof(TrayApp).Assembly.GetManifestResourceStream("icon.ico");
+        return s != null ? new Icon(s) : SystemIcons.Application;
+    }
+
+    void Quit()
+    {
+        _icon.Visible = false;
+        Application.Exit();
+    }
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        try { _server?.StopAsync().GetAwaiter().GetResult(); } catch { }
+        _ppt.Dispose();
+        _icon.Dispose();
+    }
+}

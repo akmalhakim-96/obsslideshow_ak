@@ -67,7 +67,7 @@ public sealed class SlideHub
         {
             if (File.Exists(path)) return path;
             Directory.CreateDirectory(dir);
-            var tmp = path + ".tmp";
+            var tmp = Path.Combine(dir, $"{slide}-{(large ? "l" : "s")}.tmp.png"); // PowerPoint export wants a .png name
             if (large) _ctl.ExportThumb(slide, tmp, PreviewWidth, PreviewHeight);
             else _ctl.ExportThumb(slide, tmp, ThumbWidth, ThumbHeight);
             File.Move(tmp, path, overwrite: true);
