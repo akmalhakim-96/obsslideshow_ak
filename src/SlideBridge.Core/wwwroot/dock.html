@@ -1,1 +1,257 @@
-<!doctype html><title>SlideBridge</title>
+<!doctype html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OBS Slideshow</title>
+<style>
+  :root {
+    --bg: #272a33; --bg2: #1b1d23; --btn: #3b3f4c; --btn-h: #4a4f5e; --fg: #e6e6e6; --dim: #9aa0aa;
+    --live: #e5243b; --prev: #3ddc84;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.35 "Segoe UI", system-ui, Arial, sans-serif; overflow-x: hidden; }
+  header { background: var(--bg2); padding: 6px 10px; display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  header b { font-size: 13px; }
+  #status { font-size: 12px; color: var(--live); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+  #status.ok { color: var(--prev); }
+  main { padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+  .lbl { font-size: 11px; color: var(--dim); letter-spacing: .5px; margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .top { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
+  .frame { border: 3px solid var(--prev); border-radius: 6px; background: #000; aspect-ratio: 16 / 9; overflow: hidden; position: relative; }
+  .frame.live { border-color: var(--live); }
+  .frame img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .frame .empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--dim); font-size: 11px; padding: 4px; }
+  .frame.black::after { content: "BLACK"; position: absolute; inset: 0; background: #000; color: #777; display: flex; align-items: center; justify-content: center; font-weight: 700; }
+  #notes { background: var(--bg2); border-radius: 4px; padding: 6px 8px; font-size: 12px; color: #c8cbd2; max-height: 72px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #notes:empty::before { content: "Tiada notes."; color: var(--dim); }
+  .btns { display: grid; grid-template-columns: 1fr 2fr 1fr 1fr; gap: 6px; }
+  .btns2 { display: grid; grid-template-columns: 1fr; }
+  button { border: 0; border-radius: 5px; padding: 9px 4px; font: 700 13px "Segoe UI", system-ui, Arial, sans-serif; color: #fff; background: var(--btn); cursor: pointer; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  button:hover { background: var(--btn-h); }
+  button:active { transform: translateY(1px); }
+  button:disabled { opacity: .45; cursor: default; }
+  #btnShow { background: var(--live); font-size: 15px; }
+  #btnShow:hover { background: #f03a50; }
+  #btnBlack.on { background: #000; outline: 2px solid var(--fg); }
+  #btnStart { padding: 6px 4px; font-size: 12px; }
+  .gridwrap { position: relative; }
+  #grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .thumb { position: relative; border: 3px solid transparent; border-radius: 5px; padding: 0; background: #000; aspect-ratio: 16 / 9; overflow: hidden; cursor: pointer; }
+  .thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .thumb .n { position: absolute; bottom: 2px; right: 3px; font-size: 11px; background: #000b; padding: 0 4px; border-radius: 3px; }
+  .thumb .tag { display: none; position: absolute; top: 2px; left: 2px; font-size: 9px; font-weight: 700; padding: 1px 4px; border-radius: 2px; }
+  .thumb.preview { border-color: var(--prev); }
+  .thumb.preview .tag.p { display: block; background: var(--prev); color: #000; }
+  .thumb.live { border-color: var(--live); }
+  .thumb.live .tag.l { display: block; background: var(--live); color: #fff; }
+  .thumb.live.preview .tag.p { display: none; }
+  #overlay { display: none; position: absolute; inset: 0; min-height: 80px; background: #272a33ee; align-items: center; justify-content: center; text-align: center; padding: 12px; color: #ffd0d6; font-weight: 600; }
+  #overlay.on { display: flex; }
+  .help { font-size: 11px; color: var(--dim); border-top: 1px solid #333; padding-top: 6px; }
+  kbd { background: var(--btn); border-radius: 3px; padding: 0 4px; color: #fff; font: 11px inherit; }
+  @media (max-width: 380px) {
+    .top { grid-template-columns: 1fr; }
+    .btns { grid-template-columns: 1fr 1fr; }
+    #btnShow { grid-column: 1 / -1; order: -1; }
+    #grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+<header>
+  <b>OBS Slideshow</b>
+  <span id="status">● Terputus — sedang sambung ke SlideBridge…</span>
+</header>
+<main>
+  <div class="top">
+    <div>
+      <div class="lbl" id="previewLabel">PREVIEW</div>
+      <div class="frame" id="previewFrame"><img id="previewImg" alt=""><div class="empty" id="previewEmpty">Pilih slide</div></div>
+    </div>
+    <div>
+      <div class="lbl" id="liveLabel">LIVE</div>
+      <div class="frame live" id="liveFrame"><img id="liveImg" alt=""><div class="empty" id="liveEmpty">Slideshow belum mula</div></div>
+    </div>
+  </div>
+  <div id="notes"></div>
+  <div class="btns">
+    <button id="btnPrev" title="Slide/animasi sebelum (←)">◀ PREV</button>
+    <button id="btnShow" title="Hantar preview ke live (Enter)">SHOW ▶ LIVE</button>
+    <button id="btnNext" title="Animasi/slide seterusnya (→ / Space)">NEXT ▶</button>
+    <button id="btnBlack" title="Skrin hitam (B)">BLACK</button>
+  </div>
+  <div class="btns2"><button id="btnStart">MULA SLIDESHOW</button></div>
+  <div class="gridwrap">
+    <div id="grid"></div>
+    <div id="overlay"></div>
+  </div>
+  <div class="help">
+    Klik thumbnail = preview sahaja (live tak berubah). Merah = LIVE, hijau = PREVIEW.<br>
+    <kbd>Enter</kbd> show &nbsp;<kbd>→</kbd>/<kbd>Space</kbd> next &nbsp;<kbd>←</kbd> prev &nbsp;<kbd>B</kbd> black &nbsp;<kbd>↑</kbd><kbd>↓</kbd> pilih preview
+  </div>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const COLS = 4;
+  let ws = null, st = null, preview = 0, builtFor = null, notesFor = null;
+
+  function send(cmd) {
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify(cmd));
+  }
+
+  function connect() {
+    ws = new WebSocket(`ws://${location.host}/ws`);
+    ws.onmessage = e => {
+      let m; try { m = JSON.parse(e.data); } catch { return; }
+      if (m.type === 'state') render(m);
+    };
+    ws.onclose = () => {
+      ws = null;
+      const s = $('status');
+      s.className = '';
+      s.textContent = '● Terputus — SlideBridge tidak berjalan? Cuba sambung semula…';
+      setTimeout(connect, 1000);
+    };
+    ws.onerror = () => { try { ws.close(); } catch {} };
+  }
+
+  const img = (kind, n) => `/${kind}/${n}?v=${encodeURIComponent(st.thumbVersion)}`;
+
+  function buildGrid() {
+    const g = $('grid');
+    g.textContent = '';
+    for (let n = 1; n <= st.slideCount; n++) {
+      const b = document.createElement('div');
+      b.className = 'thumb';
+      b.dataset.slide = n;
+      b.title = 'Slide ' + n;
+      b.innerHTML = `<img loading="lazy" alt=""><span class="tag l">LIVE</span><span class="tag p">PREVIEW</span><span class="n">${n}</span>`;
+      b.querySelector('img').src = img('thumb', n);
+      b.addEventListener('click', () => setPreview(n));
+      g.appendChild(b);
+    }
+    builtFor = st.thumbVersion + '|' + st.slideCount;
+  }
+
+  function setPreview(n) {
+    if (!st || st.slideCount < 1) { preview = 0; } else { preview = Math.min(Math.max(1, n), st.slideCount); }
+    paintPreview();
+  }
+
+  function paintPreview() {
+    const has = preview > 0;
+    $('previewLabel').textContent = has ? `PREVIEW — slide ${preview} (penonton belum nampak)` : 'PREVIEW';
+    $('previewImg').style.display = has ? '' : 'none';
+    $('previewEmpty').style.display = has ? 'none' : '';
+    if (has) {
+      const src = img('preview', preview);
+      if ($('previewImg').getAttribute('src') !== src) $('previewImg').src = src;
+    }
+    document.querySelectorAll('.thumb.preview').forEach(t => t.classList.remove('preview'));
+    const t = document.querySelector(`.thumb[data-slide="${preview}"]`);
+    if (t) { t.classList.add('preview'); t.scrollIntoView({ block: 'nearest' }); }
+    $('btnShow').disabled = !has;
+    loadNotes();
+  }
+
+  async function loadNotes() {
+    const key = st ? st.thumbVersion + '|' + preview : '';
+    if (key === notesFor) return;
+    notesFor = key;
+    if (!preview) { $('notes').textContent = ''; return; }
+    try {
+      const r = await fetch(`/notes/${preview}?v=${encodeURIComponent(st.thumbVersion)}`);
+      const text = r.ok ? (await r.text()).trim() : '';
+      if (notesFor === key) $('notes').textContent = text ? `Notes slide ${preview}: ${text}` : '';
+    } catch { /* ignore */ }
+  }
+
+  function render(s) {
+    const first = st === null;
+    st = s;
+    const status = $('status');
+    if (s.error) {
+      status.className = '';
+      status.textContent = '● Bersambung — ' + s.error;
+    } else {
+      status.className = 'ok';
+      status.textContent = `● Bersambung — ${s.presentation || '?'} (${s.slideCount} slide)`;
+    }
+
+    const ov = $('overlay');
+    const showOverlay = !!s.error || s.slideCount < 1;
+    ov.textContent = s.error || 'Tiada slide. Buka fail .pptx dalam PowerPoint.';
+    ov.classList.toggle('on', showOverlay);
+
+    if (builtFor !== s.thumbVersion + '|' + s.slideCount) {
+      buildGrid();
+      notesFor = null;
+      $('previewImg').removeAttribute('src');
+      $('liveImg').removeAttribute('src');
+    }
+
+    if (first || preview > s.slideCount || (preview === 0 && s.slideCount > 0)) {
+      setPreview(s.liveSlide > 0 ? Math.min(s.liveSlide + 1, s.slideCount) : 1);
+    } else {
+      paintPreview();
+    }
+
+    document.querySelectorAll('.thumb.live').forEach(t => t.classList.remove('live'));
+    const live = s.running && s.liveSlide > 0 ? s.liveSlide : 0;
+    if (live) {
+      const t = document.querySelector(`.thumb[data-slide="${live}"]`);
+      if (t) t.classList.add('live');
+    }
+    $('liveLabel').textContent = live ? `LIVE — slide ${live}` : 'LIVE';
+    $('liveImg').style.display = live ? '' : 'none';
+    $('liveEmpty').style.display = live ? 'none' : '';
+    if (live) {
+      const src = img('thumb', live);
+      if ($('liveImg').getAttribute('src') !== src) $('liveImg').src = src;
+    }
+    $('liveFrame').classList.toggle('black', !!s.black);
+    $('btnBlack').classList.toggle('on', !!s.black);
+    $('btnStart').textContent = s.running ? 'HENTI SLIDESHOW' : 'MULA SLIDESHOW';
+  }
+
+  function show() {
+    if (!preview) return;
+    send({ cmd: 'show', slide: preview });
+    // Operator flow: after sending a slide live, line up the next one.
+    if (st && preview < st.slideCount) setPreview(preview + 1);
+  }
+
+  $('btnShow').onclick = show;
+  $('btnNext').onclick = () => send({ cmd: 'next' });
+  $('btnPrev').onclick = () => send({ cmd: 'prev' });
+  $('btnBlack').onclick = () => send({ cmd: 'black' });
+  $('btnStart').onclick = () => send({ cmd: st && st.running ? 'stop' : 'start' });
+
+  document.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    let handled = true;
+    switch (e.key) {
+      case 'Enter': show(); break;
+      case 'ArrowRight': case ' ': send({ cmd: 'next' }); break;
+      case 'ArrowLeft': send({ cmd: 'prev' }); break;
+      case 'b': case 'B': send({ cmd: 'black' }); break;
+      case 'ArrowDown': setPreview((preview || 0) + COLS); break;
+      case 'ArrowUp': setPreview((preview || 1) - COLS); break;
+      default: handled = false;
+    }
+    if (handled) e.preventDefault();
+  });
+
+  // Keep keyboard focus off buttons so Enter/Space never trigger a button twice.
+  document.querySelectorAll('button').forEach(b => {
+    b.tabIndex = -1;
+    b.addEventListener('mousedown', e => e.preventDefault());
+  });
+
+  connect();
+})();
+</script>
+</body>
+</html>

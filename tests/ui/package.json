@@ -1,0 +1,1 @@
+{ "name": "slidebridge-ui-tests", "private": true, "scripts": { "test": "node dock.test.js" } }

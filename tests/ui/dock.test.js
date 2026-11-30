@@ -1,0 +1,108 @@
+// UI test for the OBS dock against the demo host. Requires: dotnet build, and the `playwright` npm package.
+// Run: node tests/ui/dock.test.js
+const { spawn } = require('child_process');
+const path = require('path');
+const assert = require('assert');
+const { chromium } = require('playwright');
+
+const ROOT = path.resolve(__dirname, '../..');
+const PORT = 18800;
+const BASE = `http://127.0.0.1:${PORT}`;
+
+function startDemo() {
+  const p = spawn('dotnet', [path.join(ROOT, 'src/SlideBridge.Demo/bin/Debug/net8.0/SlideBridge.Demo.dll'), String(PORT), '8'],
+    { stdio: ['ignore', 'pipe', 'inherit'] });
+  return new Promise((resolve, reject) => {
+    p.stdout.on('data', d => { if (String(d).includes('SlideBridge demo')) resolve(p); });
+    p.on('exit', c => reject(new Error('demo exited ' + c)));
+    setTimeout(() => reject(new Error('demo did not start')), 30000);
+  });
+}
+function stop(p) {
+  return new Promise(r => {
+    if (p.exitCode !== null) return r();
+    p.on('exit', r); p.kill('SIGINT');
+    setTimeout(() => { p.kill('SIGKILL'); }, 3000);
+  });
+}
+const state = async () => (await fetch(BASE + '/state')).json();
+
+(async () => {
+  let demo = await startDemo();
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 520, height: 900 } });
+  const results = [];
+  const step = async (name, fn) => { await fn(); results.push(name); console.log('ok -', name); };
+  try {
+    await page.goto(BASE + '/dock');
+
+    await step('shows 8 thumbnails', async () => {
+      await page.waitForSelector('#grid .thumb[data-slide="8"]');
+      assert.strictEqual(await page.locator('#grid .thumb').count(), 8);
+      await page.waitForFunction(() => document.querySelector('#status').textContent.includes('Bersambung'));
+    });
+
+    await step('clicking a thumbnail only previews', async () => {
+      await page.click('#grid .thumb[data-slide="5"]');
+      assert.match(await page.textContent('#previewLabel'), /5/);
+      assert.ok(await page.locator('.thumb[data-slide="5"].preview').count() === 1);
+      assert.strictEqual((await state()).liveSlide, 0);
+    });
+
+    await step('SHOW sends preview live', async () => {
+      await page.click('#btnShow');
+      await page.waitForSelector('.thumb[data-slide="5"].live');
+      assert.strictEqual((await state()).liveSlide, 5);
+    });
+
+    await step('ArrowRight = next', async () => {
+      await page.keyboard.press('ArrowRight');
+      await page.waitForSelector('.thumb[data-slide="6"].live');
+    });
+
+    await step('ArrowDown moves preview a row, Enter shows it', async () => {
+      await page.click('#grid .thumb[data-slide="1"]');
+      await page.keyboard.press('ArrowDown');
+      assert.match(await page.textContent('#previewLabel'), /\b5\b/);
+      await page.keyboard.press('Enter');
+      await page.waitForSelector('.thumb[data-slide="5"].live');
+    });
+
+    await step('B toggles black', async () => {
+      await page.keyboard.press('b');
+      await page.waitForFunction(async () => document.querySelector('#btnBlack').classList.contains('on'));
+      assert.strictEqual((await state()).black, true);
+      await page.keyboard.press('b');
+      await page.waitForFunction(() => !document.querySelector('#btnBlack').classList.contains('on'));
+    });
+
+    await step('notes load for preview', async () => {
+      await page.click('#grid .thumb[data-slide="3"]');
+      await page.waitForFunction(() => document.querySelector('#notes').textContent.includes('Nota demo slide 3'));
+    });
+
+    await step('no horizontal scroll at 320px and 520px', async () => {
+      for (const w of [320, 520, 700]) {
+        await page.setViewportSize({ width: w, height: 900 });
+        const ok = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+        assert.ok(ok, 'horizontal scroll at ' + w);
+      }
+      await page.setViewportSize({ width: 520, height: 900 });
+      await page.screenshot({ path: path.join(ROOT, 'docs/dock-demo.png') });
+    });
+
+    await step('reconnects after helper restart', async () => {
+      await stop(demo);
+      await page.waitForFunction(() => document.querySelector('#status').textContent.includes('Terputus'), null, { timeout: 5000 });
+      demo = await startDemo();
+      await page.waitForFunction(() => document.querySelector('#status').textContent.includes('Bersambung'), null, { timeout: 4000 });
+    });
+    console.log(`\nPASS ${results.length} checks`);
+  } catch (e) {
+    console.error('FAIL', e.message);
+    process.exitCode = 1;
+  } finally {
+    await browser.close();
+    await stop(demo).catch(() => {});
+  }
+})();
