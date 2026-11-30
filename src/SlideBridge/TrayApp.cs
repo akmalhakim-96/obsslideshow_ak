@@ -12,6 +12,7 @@ sealed class TrayApp : IDisposable
     readonly NotifyIcon _icon;
     readonly ToolStripMenuItem _autostart;
     readonly ToolStripMenuItem _clickerItem;
+    readonly ToolStripMenuItem _borderlessItem;
     ClickerHook? _clicker;
     const string SettingsKey = @"Software\SlideBridge";
     readonly PowerPointController _ppt = new();
@@ -40,6 +41,13 @@ sealed class TrayApp : IDisposable
             ToolTipText = "Bila slideshow berjalan, pointer USB gerakkan slide walaupun OBS atau tetingkap lain yang aktif.",
         };
         menu.Items.Add(_clickerItem);
+        _borderlessItem = new ToolStripMenuItem("Slideshow tanpa bingkai (slide sahaja untuk OBS)", null, (_, _) => ToggleBorderless())
+        {
+            Checked = ReadSetting("Borderless", 1) != 0,
+            ToolTipText = "Matikan jika slideshow keluar skrin penuh dan menutup skrin anda.",
+        };
+        _ppt.Borderless = _borderlessItem.Checked;
+        menu.Items.Add(_borderlessItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Keluar", null, (_, _) => Quit());
 
@@ -100,6 +108,21 @@ sealed class TrayApp : IDisposable
         if (IsAutostart()) k.DeleteValue("SlideBridge", false);
         else k.SetValue("SlideBridge", $"\"{Environment.ProcessPath}\"");
         _autostart.Checked = IsAutostart();
+    }
+
+    static int ReadSetting(string name, int fallback)
+    {
+        using var k = Registry.CurrentUser.OpenSubKey(SettingsKey);
+        return k?.GetValue(name) as int? ?? fallback;
+    }
+
+    void ToggleBorderless()
+    {
+        bool on = !_borderlessItem.Checked;
+        using (var k = Registry.CurrentUser.CreateSubKey(SettingsKey)) k.SetValue("Borderless", on ? 1 : 0, RegistryValueKind.DWord);
+        _borderlessItem.Checked = on;
+        _ppt.Borderless = on;
+        _icon.ShowBalloonTip(2500, "SlideBridge", "Berkuat kuasa bila slideshow dimulakan semula (HENTI kemudian MULA).", ToolTipIcon.Info);
     }
 
     static bool ClickerSetting()

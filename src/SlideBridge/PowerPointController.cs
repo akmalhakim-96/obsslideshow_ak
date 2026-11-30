@@ -8,7 +8,7 @@ namespace SlideBridge;
 /// <summary>Drives the desktop PowerPoint that is already open, via COM late binding. Never launches PowerPoint.</summary>
 public sealed class PowerPointController : IPresentationController, IDisposable
 {
-    const int ppShowTypeWindow = 2;
+    const int ppShowTypeSpeaker = 1, ppShowTypeWindow = 2;
     const int ppSlideShowRunning = 1, ppSlideShowBlackScreen = 3;
     const int RPC_E_CALL_REJECTED = unchecked((int)0x80010001);
     const int RPC_E_SERVERCALL_RETRYLATER = unchecked((int)0x8001010A);
@@ -115,32 +115,69 @@ public sealed class PowerPointController : IPresentationController, IDisposable
         if (state == ppSlideShowBlackScreen) win.View.State = ppSlideShowRunning;
     }
 
-    /// <summary>Starts a windowed (not fullscreen) slideshow and gives focus back to whatever had it (OBS).</summary>
+    /// <summary>
+    /// true (default): normal full-screen show (no frame, no navigation bar), shrunk to a borderless
+    /// window holding only the slide, so OBS Window Capture sees the slide and nothing else.
+    /// false: PowerPoint's own "browsed by an individual" window (has a frame and a bottom bar).
+    /// </summary>
+    public bool Borderless { get; set; } = true;
+
+    /// <summary>Slide-only window width in screen pixels; height follows the slide's aspect ratio.</summary>
+    const int ShowWidthPx = 1280;
+
+    /// <summary>Starts the slideshow without covering the operator's screen, then gives focus back (OBS).</summary>
     dynamic StartShow(dynamic pres)
     {
         var prevFocus = GetForegroundWindow();
         var settings = pres.SlideShowSettings;
         int oldType = settings.ShowType;
-        int? oldScroll = null;
+        int? oldScroll = null, oldPresenter = null;
         try { oldScroll = settings.ShowScrollbar; } catch { }
-        settings.ShowType = ppShowTypeWindow;
-        // Hide the navigation bar at the bottom of the windowed show so OBS captures only the slide.
+        try { oldPresenter = settings.ShowPresenterView; } catch { }
+
+        settings.ShowType = Borderless ? ppShowTypeSpeaker : ppShowTypeWindow;
         try { settings.ShowScrollbar = 0; } catch { }
+        // Presenter View would open a second window and may grab the main screen.
+        try { settings.ShowPresenterView = 0; } catch { }
         dynamic win;
         try { win = settings.Run(); }
         finally
         {
+            // Leave the user's file settings as they were.
             try { settings.ShowType = oldType; } catch { }
             if (oldScroll != null) try { settings.ShowScrollbar = oldScroll.Value; } catch { }
+            if (oldPresenter != null) try { settings.ShowPresenterView = oldPresenter.Value; } catch { }
         }
+
+        float slideW = 16, slideH = 9;
+        try { slideW = pres.PageSetup.SlideWidth; slideH = pres.PageSetup.SlideHeight; } catch { }
+        int wPx = ShowWidthPx, hPx = (int)Math.Round(ShowWidthPx * slideH / slideW);
         try
         {
-            float slideW = pres.PageSetup.SlideWidth, slideH = pres.PageSetup.SlideHeight;
-            float w = 960f; // points = 1280 px at 96 dpi
-            win.Width = w;
-            win.Height = w * slideH / slideW;
+            // COM sizes are in points (1/72 inch); convert from pixels with the screen DPI.
+            float dpi = GetDpiForSystem();
+            float k = 72f / (dpi > 0 ? dpi : 96f);
+            win.Left = 0f; win.Top = 0f;
+            win.Width = wPx * k;
+            win.Height = hPx * k;
         }
-        catch { /* size is cosmetic */ }
+        catch (Exception ex) { Log.Write("resize via COM failed: " + ex.Message); }
+
+        if (Borderless)
+        {
+            // Make sure the full-screen window really shrank; otherwise force it with Win32.
+            try
+            {
+                IntPtr hwnd = new IntPtr((int)win.HWND);
+                if (GetWindowRect(hwnd, out var r) && (r.Right - r.Left > wPx + 4 || r.Bottom - r.Top > hPx + 4))
+                {
+                    SetWindowPos(hwnd, IntPtr.Zero, 0, 0, wPx, hPx, SWP_NOZORDER | SWP_NOACTIVATE);
+                    Log.Write($"slideshow resized with SetWindowPos to {wPx}x{hPx}");
+                }
+            }
+            catch (Exception ex) { Log.Write("resize via Win32 failed: " + ex.Message); }
+        }
+
         if (prevFocus != IntPtr.Zero) SetForegroundWindow(prevFocus);
         return win;
     }
@@ -252,5 +289,10 @@ public sealed class PowerPointController : IPresentationController, IDisposable
     static extern int GetActiveObject(ref Guid clsid, IntPtr reserved, [MarshalAs(UnmanagedType.IUnknown)] out object? obj);
 
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetDpiForSystem();
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    const uint SWP_NOZORDER = 0x0004, SWP_NOACTIVATE = 0x0010;
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hWnd);
 }

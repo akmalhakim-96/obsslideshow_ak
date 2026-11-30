@@ -46,7 +46,9 @@ Slide PowerPoint (dan Canva melalui PowerPoint) main dengan **animasi dan video 
    - Tambah **Application Audio Capture (BETA)**.
    - Window: `[POWERPNT.EXE]`.
 
-Slideshow sengaja dibuka dalam **tetingkap** (bukan full screen) supaya skrin operator tak tertutup. OBS tetap tangkap dengan jelas.
+Slideshow dibuka sebagai **tetingkap kecil tanpa bingkai yang mengandungi slide sahaja** (tiada bar, tiada butang), di penjuru kiri atas skrin, supaya skrin operator tak tertutup. Window Capture hanya nampak slide. Tekan **Ctrl+F** sekali pada source itu dalam OBS supaya slide penuh ke skrin OBS. Tetingkap itu boleh berada di belakang tetingkap lain, asalkan tidak di-minimize.
+
+Kalau slideshow masih keluar skrin penuh dan tutup skrin awak: klik kanan ikon SlideBridge, buang tanda **Slideshow tanpa bingkai**, kemudian tekan HENTI dan MULA semula. Mod ni guna tetingkap biasa PowerPoint, dan awak perlu crop bar bawah dalam OBS (Filters, kemudian Crop/Pad).
 
 ## Slide dari Canva
 
