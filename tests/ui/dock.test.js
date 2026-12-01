@@ -9,8 +9,8 @@ const ROOT = path.resolve(__dirname, '../..');
 const PORT = 18800;
 const BASE = `http://127.0.0.1:${PORT}`;
 
-function startDemo(port = PORT, count = 8) {
-  const p = spawn('dotnet', [path.join(ROOT, 'src/SlideBridge.Demo/bin/Debug/net8.0/SlideBridge.Demo.dll'), String(port), String(count)],
+function startDemo(port = PORT, count = 8, ...more) {
+  const p = spawn('dotnet', [path.join(ROOT, 'src/SlideBridge.Demo/bin/Debug/net8.0/SlideBridge.Demo.dll'), String(port), String(count), ...more.map(String)],
     { stdio: ['ignore', 'pipe', 'inherit'] });
   return new Promise((resolve, reject) => {
     p.stdout.on('data', d => { if (String(d).includes('SlideBridge demo')) resolve(p); });
@@ -143,6 +143,45 @@ const state = async () => (await fetch(BASE + '/state')).json();
           await p3.close();
         }
       } finally { await stop(many); }
+    });
+
+    await step('two open files: choose which file to preview and send live; refresh', async () => {
+      const two = await startDemo(PORT + 3, 8, 5);
+      const B = `http://127.0.0.1:${PORT + 3}`;
+      const st = async () => (await fetch(B + '/state')).json();
+      try {
+        const p4 = await browser.newPage({ viewport: { width: 705, height: 540 } });
+        await p4.goto(B + '/dock');
+        await p4.waitForSelector('#grid .thumb[data-slide="8"]');
+        assert.deepStrictEqual(await p4.$$eval('#pres option', o => o.map(x => x.textContent)), ['Demo.pptx', 'Kedua.pptx']);
+        // first file live
+        await p4.click('#grid .thumb[data-slide="3"]');
+        await p4.click('#btnShow');
+        await p4.waitForSelector('.thumb[data-slide="3"].live');
+        // choose second file: grid shows its 5 slides, first file stays live and is named in LIVE box
+        await p4.selectOption('#pres', '1');
+        await p4.waitForFunction(() => document.querySelectorAll('#grid .thumb').length === 5);
+        assert.strictEqual(await p4.locator('.thumb.live').count(), 0);
+        assert.match(await p4.textContent('#liveLabel'), /Demo\.pptx/);
+        assert.strictEqual((await st()).livePresentation, 'Demo.pptx');
+        // send slide 2 of second file live
+        await p4.click('#grid .thumb[data-slide="2"]');
+        await p4.click('#btnShow');
+        await p4.waitForSelector('.thumb[data-slide="2"].live');
+        const s2 = await st();
+        assert.strictEqual(s2.livePresentation, 'Kedua.pptx');
+        assert.strictEqual(s2.liveSlide, 2);
+        // refresh rebuilds thumbnails (new version)
+        const v = s2.thumbVersion;
+        await p4.click('#btnRefresh');
+        await p4.waitForFunction(async (old) => (await (await fetch('/state')).json()).thumbVersion !== old, v);
+        const src = await p4.getAttribute('#grid .thumb[data-slide="1"] img', 'src');
+        assert.ok(!src.includes(encodeURIComponent(v)), 'thumbnail URLs not refreshed');
+        // still fits without page scroll with the file bar
+        assert.ok(await p4.evaluate(() => document.documentElement.scrollHeight <= document.documentElement.clientHeight), 'page scrolls with file bar');
+        await p4.screenshot({ path: path.join(ROOT, 'docs/dock-files.png') });
+        await p4.close();
+      } finally { await stop(two); }
     });
 
     console.log(`\nPASS ${results.length} checks`);

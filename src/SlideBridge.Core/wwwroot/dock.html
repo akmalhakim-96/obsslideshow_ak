@@ -55,6 +55,10 @@
   #overlay.on { display: flex; }
   #grid.hidden { display: none; }
   #status.warn { color: #f3a712; }
+  .files { display: flex; gap: 6px; align-items: center; min-width: 0; }
+  .files label { color: var(--dim); font-size: 12px; flex: none; }
+  #pres { flex: 1 1 auto; min-width: 0; background: var(--bg2); color: var(--fg); border: 1px solid #444; border-radius: 5px; padding: 5px 6px; font: 12px "Segoe UI", system-ui, Arial, sans-serif; }
+  #btnRefresh { flex: none; padding: 5px 10px; font-size: 12px; }
   .help { font-size: 11px; color: var(--dim); border-top: 1px solid #333; padding-top: 5px; }
   @media (max-height: 560px) { .help { display: none; } }
   @media (max-height: 420px) { #notes { display: none; } .lbl { font-size: 10px; margin-bottom: 1px; } button { padding: 6px 4px; } main { gap: 5px; padding: 6px 8px; } }
@@ -73,6 +77,11 @@
   <span id="status">● Terputus — sedang sambung ke SlideBridge…</span>
 </header>
 <main>
+  <div class="files">
+    <label for="pres">Fail:</label>
+    <select id="pres" title="Pilih fail untuk preview. Tekan SHOW untuk hantar fail ini ke live."></select>
+    <button id="btnRefresh" title="Baca semula fail yang dibuka dan jana semula thumbnail">↻ Refresh</button>
+  </div>
   <div class="top">
     <div>
       <div class="lbl" id="previewLabel">PREVIEW</div>
@@ -178,9 +187,37 @@
     } catch { /* ignore */ }
   }
 
+  let lastPres = null;
+
+  function renderFiles(s) {
+    const sel = $('pres');
+    const names = s.presentations || [];
+    const key = names.join('\n');
+    if (sel.dataset.key !== key) {
+      sel.textContent = '';
+      names.forEach((n, i) => {
+        const o = document.createElement('option');
+        o.value = String(i);
+        o.textContent = n;
+        sel.appendChild(o);
+      });
+      if (!names.length) {
+        const o = document.createElement('option');
+        o.textContent = '(tiada fail dibuka)';
+        sel.appendChild(o);
+      }
+      sel.dataset.key = key;
+    }
+    sel.disabled = names.length < 2;
+    if (s.selected >= 0 && document.activeElement !== sel) sel.value = String(s.selected);
+  }
+
   function render(s) {
     const first = st === null;
     st = s;
+    renderFiles(s);
+    const fileChanged = lastPres !== null && lastPres !== s.presentation;
+    lastPres = s.presentation;
     const status = $('status');
     if (s.error) {
       status.className = 'warn';
@@ -203,21 +240,29 @@
       $('liveImg').removeAttribute('src');
     }
 
-    if (first || preview > s.slideCount || (preview === 0 && s.slideCount > 0)) {
+    const sameFile = !s.livePresentation || s.livePresentation === s.presentation;
+    if (fileChanged) {
+      setPreview(sameFile && s.liveSlide > 0 ? Math.min(s.liveSlide + 1, s.slideCount) : 1);
+    } else if (first || preview > s.slideCount || (preview === 0 && s.slideCount > 0)) {
       setPreview(s.liveSlide > 0 ? Math.min(s.liveSlide + 1, s.slideCount) : 1);
     } else {
       paintPreview();
     }
 
     document.querySelectorAll('.thumb.live').forEach(t => t.classList.remove('live'));
-    const live = s.running && s.liveSlide > 0 ? s.liveSlide : 0;
+    const liveAny = s.running && s.liveSlide > 0 ? s.liveSlide : 0;
+    // Only mark/show the live slide when it belongs to the file shown in the panel.
+    const live = sameFile ? liveAny : 0;
     if (live) {
       const t = document.querySelector(`.thumb[data-slide="${live}"]`);
       if (t) t.classList.add('live');
     }
-    $('liveLabel').textContent = live ? `LIVE — slide ${live}` : 'LIVE';
+    $('liveLabel').textContent = live ? `LIVE — slide ${live}`
+      : liveAny ? `LIVE — ${s.livePresentation} (slide ${liveAny})` : 'LIVE';
     $('liveImg').style.display = live ? '' : 'none';
     $('liveEmpty').style.display = live ? 'none' : '';
+    $('liveEmpty').textContent = liveAny && !live
+      ? `Fail lain sedang live: ${s.livePresentation}, slide ${liveAny}` : 'Slideshow belum mula';
     if (live) {
       const src = img('thumb', live);
       if ($('liveImg').getAttribute('src') !== src) $('liveImg').src = src;
@@ -239,9 +284,12 @@
   $('btnPrev').onclick = () => send({ cmd: 'prev' });
   $('btnBlack').onclick = () => send({ cmd: 'black' });
   $('btnStart').onclick = () => send({ cmd: st && st.running ? 'stop' : 'start' });
+  $('pres').onchange = e => { send({ cmd: 'select', index: Number(e.target.value) }); e.target.blur(); };
+  $('btnRefresh').onclick = () => { builtFor = null; notesFor = null; send({ cmd: 'refresh' }); };
 
   document.addEventListener('keydown', e => {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.target && e.target.tagName === 'SELECT') return; // arrows belong to the file dropdown
     let handled = true;
     switch (e.key) {
       case 'Enter': show(); break;

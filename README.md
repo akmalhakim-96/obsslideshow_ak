@@ -68,6 +68,15 @@ Kebanyakan animasi dan video akan ikut sekali. Ada sesetengah efek khas Canva ya
 
 Untuk guna kekunci, klik dulu di dalam panel supaya panel aktif.
 
+### Dua fail atau lebih
+
+- Di atas panel ada **Fail: [nama fail ▼]** yang menyenaraikan semua fail `.pptx` yang dibuka dalam PowerPoint.
+- Pilih fail lain untuk **preview** slide-slidenya. Fail yang sedang live tak berubah, dan kotak LIVE tunjuk nama fail tersebut.
+- Tekan **SHOW** untuk hantar slide dari fail yang dipilih ke live. Slideshow fail lama ditutup secara automatik.
+- **NEXT / PREV / BLACK** dan pointer sentiasa kawal fail yang sedang live.
+- **↻ Refresh** baca semula senarai fail dan jana semula thumbnail. Guna butang ini selepas tutup atau buka fail, atau selepas edit slide.
+- OBS Window Capture: dalam Properties, pastikan **Window Match Priority** = *Match title, otherwise find window of same type*. Itu tetapan asal OBS, dan ia membolehkan OBS ikut slideshow fail baru.
+
 ### Pointer / clicker USB
 
 Cucuk dongle USB pointer. Bila slideshow sedang berjalan, butang **next** pointer = NEXT, butang **back** = PREV,

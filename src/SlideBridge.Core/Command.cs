@@ -2,8 +2,9 @@ using System.Text.Json;
 
 namespace SlideBridge.Core;
 
-public enum CommandKind { Show, Next, Prev, Black, Start, Stop, Refresh }
+public enum CommandKind { Show, Next, Prev, Black, Start, Stop, Refresh, Select }
 
+/// <summary>Slide is the 1-based slide for Show, or the 0-based file index for Select.</summary>
 public sealed record Command(CommandKind Kind, int Slide = 0)
 {
     /// <summary>Parses {"cmd":"show","slide":5} etc. Returns null for anything invalid.</summary>
@@ -24,13 +25,16 @@ public sealed record Command(CommandKind Kind, int Slide = 0)
                 "start" => CommandKind.Start,
                 "stop" => CommandKind.Stop,
                 "refresh" => CommandKind.Refresh,
+                "select" => CommandKind.Select,
                 _ => (CommandKind?)null,
             };
             if (kind is null) return null;
-            if (kind != CommandKind.Show) return new Command(kind.Value);
-            if (!root.TryGetProperty("slide", out var s) || s.ValueKind != JsonValueKind.Number || !s.TryGetInt32(out var n))
+            // show carries "slide" (1-based), select carries "index" (0-based into presentations).
+            var numberField = kind switch { CommandKind.Show => "slide", CommandKind.Select => "index", _ => null };
+            if (numberField == null) return new Command(kind.Value);
+            if (!root.TryGetProperty(numberField, out var s) || s.ValueKind != JsonValueKind.Number || !s.TryGetInt32(out var n))
                 return null;
-            return new Command(CommandKind.Show, n);
+            return new Command(kind.Value, n);
         }
         catch (JsonException)
         {

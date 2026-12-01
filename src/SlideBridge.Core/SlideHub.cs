@@ -44,6 +44,7 @@ public sealed class SlideHub
     {
         var cur = Current;
         if (c.Kind == CommandKind.Show && (c.Slide < 1 || c.Slide > cur.SlideCount)) return;
+        if (c.Kind == CommandKind.Select && (c.Slide < 0 || c.Slide >= cur.Presentations.Length)) return;
         try
         {
             _ctl.Execute(c);

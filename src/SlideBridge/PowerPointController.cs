@@ -50,14 +50,17 @@ public sealed class PowerPointController : IPresentationController, IDisposable
         var app = App();
         if (app == null)
             return new SlideState(null, 0, 0, false, false, "", PowerPointProcessRunning() ? CannotAttach : NotRunning);
-        var pres = Presentation();
+        var files = OpenFiles();
+        var pres = Presentation(files);
         if (pres == null) return new SlideState(null, 0, 0, false, false, "", NoPresentation);
 
         string fullName = pres.FullName;
         string name = pres.Name;
         int count = pres.Slides.Count;
-        var (running, live, black) = (false, 0, false);
-        var win = ShowWindow(pres);
+
+        // The running show may belong to another open file than the one selected in the panel.
+        var (running, live, black, liveName) = (false, 0, false, (string?)null);
+        var win = RunningShow();
         if (win != null)
         {
             running = true;
@@ -65,47 +68,86 @@ public sealed class PowerPointController : IPresentationController, IDisposable
             try { live = view.CurrentShowPosition; } catch { live = 0; }
             int state = view.State;
             black = state == ppSlideShowBlackScreen;
+            try
+            {
+                string n = win.Presentation.Name;
+                liveName = n;
+                int liveCount = win.Presentation.Slides.Count;
+                live = Math.Min(live, liveCount);
+            }
+            catch { }
         }
         string stamp = "";
         try { if (File.Exists(fullName)) stamp = File.GetLastWriteTimeUtc(fullName).Ticks.ToString(); } catch { }
         var version = Hash($"{fullName}|{count}|{stamp}|{_refresh}");
-        return new SlideState(name, count, Math.Min(live, count), running, black, version, null);
+        return new SlideState(name, count, live, running, black, version, null)
+        {
+            Presentations = files.Select(f => f.Name).ToArray(),
+            Selected = files.FindIndex(f => f.FullName == fullName),
+            LivePresentation = liveName,
+        };
     }
 
     void ExecuteCore(Command c)
     {
-        var pres = Presentation() ?? throw new InvalidOperationException(NoPresentation);
-        var win = ShowWindow(pres);
+        var files = OpenFiles();
+        var pres = Presentation(files) ?? throw new InvalidOperationException(NoPresentation);
+        var running = RunningShow();
         switch (c.Kind)
         {
+            case CommandKind.Select:
+                if (c.Slide >= 0 && c.Slide < files.Count) _selectedFullName = files[c.Slide].FullName;
+                break;
             case CommandKind.Refresh:
                 _refresh++;
                 break;
             case CommandKind.Start:
-                if (win == null) StartShow(pres);
+                if (ShowWindow(pres) == null) StartShowExclusive(pres);
                 break;
             case CommandKind.Show:
-                win ??= StartShow(pres);
+            {
+                // SHOW always sends the file selected in the panel live (ending another file's show).
+                var win = ShowWindow(pres) ?? StartShowExclusive(pres);
                 Unblack(win);
                 win.View.GotoSlide(c.Slide);
                 break;
+            }
+            // NEXT / PREV / BLACK / STOP act on whatever is live (the clicker drives the live show).
             case CommandKind.Next:
-                if (win == null) StartShow(pres); else { Unblack(win); win.View.Next(); }
+                if (running == null) StartShowExclusive(pres); else { Unblack(running); running.View.Next(); }
                 break;
             case CommandKind.Prev:
-                if (win != null) { Unblack(win); win.View.Previous(); }
+                if (running != null) { Unblack(running); running.View.Previous(); }
                 break;
             case CommandKind.Black:
-                if (win != null)
+                if (running != null)
                 {
-                    int state = win.View.State;
-                    win.View.State = state == ppSlideShowBlackScreen ? ppSlideShowRunning : ppSlideShowBlackScreen;
+                    int state = running.View.State;
+                    running.View.State = state == ppSlideShowBlackScreen ? ppSlideShowRunning : ppSlideShowBlackScreen;
                 }
                 break;
             case CommandKind.Stop:
-                win?.View.Exit();
+                running?.View.Exit();
                 break;
         }
+    }
+
+    /// <summary>Ends shows of other files first so only one slideshow window exists. OBS Window Capture
+    /// then finds the new show window even though its title (file name) changed.</summary>
+    dynamic StartShowExclusive(dynamic pres)
+    {
+        var app = App();
+        string full = pres.FullName;
+        if (app != null)
+        {
+            for (int i = app.SlideShowWindows.Count; i >= 1; i--)
+            {
+                var w = app.SlideShowWindows.Item(i);
+                string wf = w.Presentation.FullName;
+                if (wf != full) { try { w.View.Exit(); } catch { } }
+            }
+        }
+        return StartShow(pres);
     }
 
     /// <summary>Moving to another slide always leaves black screen, like the demo controller.</summary>
@@ -197,15 +239,54 @@ public sealed class PowerPointController : IPresentationController, IDisposable
         return null;
     }
 
-    /// <summary>The presentation being shown, else the active one, else the first open one.</summary>
-    dynamic? Presentation()
+    sealed record OpenFile(string Name, string FullName, dynamic Pres);
+
+    /// <summary>Presentations the user has open (hidden ones opened by add-ins are skipped).</summary>
+    List<OpenFile> OpenFiles()
+    {
+        var list = new List<OpenFile>();
+        var app = App();
+        if (app == null) return list;
+        int n = app.Presentations.Count;
+        for (int i = 1; i <= n; i++)
+        {
+            try
+            {
+                var p = app.Presentations.Item(i);
+                int windows = p.Windows.Count;
+                if (windows == 0 && ShowWindow(p) == null) continue;
+                list.Add(new OpenFile((string)p.Name, (string)p.FullName, p));
+            }
+            catch { }
+        }
+        return list;
+    }
+
+    dynamic? RunningShow()
     {
         var app = App();
         if (app == null) return null;
-        if (app.SlideShowWindows.Count > 0) return app.SlideShowWindows.Item(1).Presentation;
-        if (app.Presentations.Count == 0) return null;
-        try { return app.ActivePresentation; }
-        catch (COMException) { return app.Presentations.Item(1); }
+        return app.SlideShowWindows.Count > 0 ? app.SlideShowWindows.Item(1) : null;
+    }
+
+    string? _selectedFullName;
+
+    /// <summary>The file selected in the panel; if none or it was closed: the one being shown,
+    /// else the active one, else the first open one.</summary>
+    dynamic? Presentation(List<OpenFile>? files = null)
+    {
+        files ??= OpenFiles();
+        if (files.Count == 0) { _selectedFullName = null; return null; }
+        var chosen = files.FirstOrDefault(f => f.FullName == _selectedFullName);
+        if (chosen == null)
+        {
+            string? fallback = null;
+            try { var w = RunningShow(); if (w != null) fallback = w.Presentation.FullName; } catch { }
+            if (fallback == null) try { fallback = App()?.ActivePresentation.FullName; } catch { }
+            chosen = files.FirstOrDefault(f => f.FullName == fallback) ?? files[0];
+            _selectedFullName = chosen.FullName;
+        }
+        return chosen.Pres;
     }
 
     dynamic? App()

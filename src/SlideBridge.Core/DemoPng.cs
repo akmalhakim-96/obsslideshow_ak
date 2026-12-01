@@ -18,10 +18,11 @@ internal static class DemoPng
         new[] {7,4,7,1,7}, new[] {7,4,7,5,7}, new[] {7,1,1,1,1}, new[] {7,5,7,5,7}, new[] {7,5,7,1,7},
     };
 
-    public static byte[] Slide(int number, int width, int height)
+    /// <param name="colorIndex">picks the background colour (1-based); <paramref name="label"/> is the number drawn.</param>
+    public static byte[] Slide(int colorIndex, int width, int height, int? label = null)
     {
-        var (r, g, b) = Colors[(number - 1) % Colors.Length];
-        var text = number.ToString();
+        var (r, g, b) = Colors[(colorIndex - 1) % Colors.Length];
+        var text = (label ?? colorIndex).ToString();
         int scale = Math.Max(1, height / 9);
         int textW = (text.Length * 4 - 1) * scale, textH = 5 * scale;
         int ox = (width - textW) / 2, oy = (height - textH) / 2;

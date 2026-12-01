@@ -1,12 +1,16 @@
 using SlideBridge.Core;
 
 // Runs the dock server with fake slides so the panel can be tried without PowerPoint.
-// Usage: dotnet run --project src/SlideBridge.Demo -- [port] [slideCount]
+// Usage: dotnet run --project src/SlideBridge.Demo -- [port] [slideCount] [secondFileSlideCount ...]
 int port = args.Length > 0 && int.TryParse(args[0], out var p) ? p : BridgeServer.DefaultPort;
 int count = args.Length > 1 && int.TryParse(args[1], out var c) ? c : 8;
 
 var cache = Path.Combine(Path.GetTempPath(), "SlideBridgeDemo", Environment.ProcessId.ToString());
-var hub = new SlideHub(new DemoController(count), cache);
+string[] names = { "Demo.pptx", "Kedua.pptx", "Ketiga.pptx", "Keempat.pptx" };
+var files = new List<(string, int)> { (names[0], count) };
+for (int i = 2; i < args.Length && files.Count < names.Length; i++)
+    if (int.TryParse(args[i], out var n)) files.Add((names[files.Count], n));
+var hub = new SlideHub(DemoController.WithFiles(files.ToArray()), cache);
 hub.Poll();
 var cts = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
