@@ -303,6 +303,21 @@
     if (handled) e.preventDefault();
   });
 
+  // An image can be deferred (HTTP 204) while its slide is on air; retry quietly instead of showing a broken icon.
+  document.addEventListener('error', e => {
+    const im = e.target;
+    if (!(im instanceof HTMLImageElement) || !im.getAttribute('src')) return;
+    im.style.visibility = 'hidden';
+    const tries = Number(im.dataset.tries || 0);
+    if (tries >= 20) return;
+    im.dataset.tries = String(tries + 1);
+    const base = im.getAttribute('src').replace(/&r=\d+$/, '');
+    setTimeout(() => { if (im.getAttribute('src').startsWith(base)) im.src = base + '&r=' + Date.now(); }, 3000);
+  }, true);
+  document.addEventListener('load', e => {
+    if (e.target instanceof HTMLImageElement) { e.target.style.visibility = ''; e.target.dataset.tries = '0'; }
+  }, true);
+
   // Keep keyboard focus off buttons so Enter/Space never trigger a button twice.
   document.querySelectorAll('button').forEach(b => {
     b.tabIndex = -1;

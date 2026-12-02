@@ -70,6 +70,7 @@ public static class BridgeServer
             return Results.Bytes(File.ReadAllBytes(path), "image/png");
         }
         catch (ArgumentOutOfRangeException) { return Results.NotFound(); }
+        catch (ExportDeferredException) { return Results.StatusCode(204); }
         catch (Exception ex) { return Results.Problem(ex.Message, statusCode: 503); }
     }
 

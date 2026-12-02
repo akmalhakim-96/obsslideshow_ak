@@ -21,7 +21,11 @@ public sealed class PowerPointController : IPresentationController, IDisposable
     dynamic? _app;
     int _refresh;
 
-    public SlideState ReadState() => _sta.Invoke(() => Retry(ReadStateCore));
+    public SlideState ReadState() => _sta.Invoke(() =>
+    {
+        try { return Retry(ReadStateCore); }
+        catch { _files = null; throw; } // a file closed since the list was cached: re-read next poll
+    });
 
     public void Execute(Command c) => _sta.Invoke(() => Retry(() => { ExecuteCore(c); return 0; }));
 
@@ -50,7 +54,7 @@ public sealed class PowerPointController : IPresentationController, IDisposable
         var app = App();
         if (app == null)
             return new SlideState(null, 0, 0, false, false, "", PowerPointProcessRunning() ? CannotAttach : NotRunning);
-        var files = OpenFiles();
+        var files = CachedFiles();
         var pres = Presentation(files);
         if (pres == null) return new SlideState(null, 0, 0, false, false, "", NoPresentation);
 
@@ -91,6 +95,7 @@ public sealed class PowerPointController : IPresentationController, IDisposable
     void ExecuteCore(Command c)
     {
         var files = OpenFiles();
+        _filesAt = DateTime.MinValue; // re-read the file list on the next poll
         var pres = Presentation(files) ?? throw new InvalidOperationException(NoPresentation);
         var running = RunningShow();
         switch (c.Kind)
@@ -242,6 +247,21 @@ public sealed class PowerPointController : IPresentationController, IDisposable
     sealed record OpenFile(string Name, string FullName, dynamic Pres);
 
     /// <summary>Presentations the user has open (hidden ones opened by add-ins are skipped).</summary>
+    // Every COM call is served on PowerPoint's UI thread. Polling the whole file list several times a
+    // second makes playing videos stutter, so the list is re-read at most every 2 s (or after a command).
+    List<OpenFile>? _files;
+    DateTime _filesAt = DateTime.MinValue;
+
+    List<OpenFile> CachedFiles()
+    {
+        if (_files == null || DateTime.UtcNow - _filesAt > TimeSpan.FromSeconds(2))
+        {
+            _files = OpenFiles();
+            _filesAt = DateTime.UtcNow;
+        }
+        return _files;
+    }
+
     List<OpenFile> OpenFiles()
     {
         var list = new List<OpenFile>();

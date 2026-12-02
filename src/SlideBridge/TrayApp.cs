@@ -76,7 +76,7 @@ sealed class TrayApp : IDisposable
             Thread.Sleep(5000);
             return false;
         }
-        _ = Task.Run(() => _hub.RunAsync(TimeSpan.FromMilliseconds(300), _cts.Token));
+        _ = Task.Run(() => _hub.RunAsync(TimeSpan.FromMilliseconds(500), _cts.Token));
         _clicker = new ClickerHook(_hub) { Enabled = _clickerItem.Checked };
         Log.Write("started " + BridgeServer.DockUrl());
         _icon.ShowBalloonTip(3000, "SlideBridge berjalan", "Panel OBS: " + BridgeServer.DockUrl(), ToolTipIcon.Info);

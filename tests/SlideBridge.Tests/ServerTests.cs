@@ -55,6 +55,13 @@ public class ServerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task On_air_slide_not_cached_returns_204_instead_of_exporting()
+    {
+        _hub.Handle(new Command(CommandKind.Show, 2));
+        Assert.Equal(HttpStatusCode.NoContent, (await _http.GetAsync(Url("/thumb/2"))).StatusCode);
+    }
+
+    [Fact]
     public async Task Notes_returns_text()
     {
         Assert.Equal("Nota demo slide 3", await _http.GetStringAsync(Url("/notes/3")));

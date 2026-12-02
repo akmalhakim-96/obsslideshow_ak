@@ -58,15 +58,18 @@ public sealed class SlideHub
     }
 
     /// <summary>Returns the cached PNG for a slide, exporting it on a miss.</summary>
+    /// <exception cref="ExportDeferredException">The slide is on air and not cached: exporting it now
+    /// would make PowerPoint re-render the slide that is playing (videos stutter).</exception>
     public string GetImagePath(int slide, bool large)
     {
         var cur = Current;
         if (slide < 1 || slide > cur.SlideCount) throw new ArgumentOutOfRangeException(nameof(slide));
-        var dir = Path.Combine(_cacheDir, Safe(cur.ThumbVersion));
-        var path = Path.Combine(dir, $"{slide}-{(large ? "l" : "s")}.png");
+        var path = ImagePath(cur, slide, large);
+        var dir = Path.GetDirectoryName(path)!;
         lock (_imgGate)
         {
             if (File.Exists(path)) return path;
+            if (IsOnAir(cur, slide)) throw new ExportDeferredException();
             Directory.CreateDirectory(dir);
             var tmp = Path.Combine(dir, $"{slide}-{(large ? "l" : "s")}.tmp.png"); // PowerPoint export wants a .png name
             if (large) _ctl.ExportThumb(slide, tmp, PreviewWidth, PreviewHeight);
@@ -83,18 +86,47 @@ public sealed class SlideHub
         try { return _ctl.Notes(slide); } catch { return null; }
     }
 
+    /// <summary>
+    /// Exports the next missing thumbnail, but only while no slideshow runs, so that during the show
+    /// every thumbnail is already cached and PowerPoint is left alone. Returns true if it exported one.
+    /// </summary>
+    public bool PrewarmStep()
+    {
+        var cur = Current;
+        if (cur.Running || cur.Error != null || cur.SlideCount < 1) return false;
+        if (_prewarmed == cur.ThumbVersion) return false;
+        for (int n = 1; n <= cur.SlideCount; n++)
+        {
+            if (File.Exists(ImagePath(cur, n, large: false))) continue;
+            try { GetImagePath(n, large: false); return true; }
+            catch { return false; }
+        }
+        _prewarmed = cur.ThumbVersion;
+        return false;
+    }
+
+    string? _prewarmed;
+
+    static bool IsOnAir(SlideState s, int slide) =>
+        s.Running && slide == s.LiveSlide && (s.LivePresentation == null || s.LivePresentation == s.Presentation);
+
+    string ImagePath(SlideState s, int slide, bool large) =>
+        Path.Combine(_cacheDir, Safe(s.ThumbVersion), $"{slide}-{(large ? "l" : "s")}.png");
+
     public async Task RunAsync(TimeSpan interval, CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
         {
             Poll();
+            PrewarmStep();
             try { await Task.Delay(interval, ct); }
             catch (OperationCanceledException) { break; }
         }
     }
 
     static SlideState Clamp(SlideState s) =>
-        s.LiveSlide > s.SlideCount ? s with { LiveSlide = s.SlideCount } : s;
+        s.LiveSlide > s.SlideCount && (s.LivePresentation == null || s.LivePresentation == s.Presentation)
+            ? s with { LiveSlide = s.SlideCount } : s;
 
     static string Safe(string v)
     {
@@ -113,4 +145,10 @@ public sealed class SlideHub
         }
         if (changed) StateChanged?.Invoke(next);
     }
+}
+
+/// <summary>The image is not cached and the slide is on air; try again after it leaves the screen.</summary>
+public sealed class ExportDeferredException : Exception
+{
+    public ExportDeferredException() : base("slide is on air; export deferred") { }
 }
