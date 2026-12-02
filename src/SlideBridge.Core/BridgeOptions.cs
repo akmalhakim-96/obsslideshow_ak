@@ -15,7 +15,8 @@ public sealed class BridgeOptions
     /// <summary>Called when the OBS WebSocket settings are saved on the pair page (this PC only).</summary>
     public Action<ObsSettings>? SaveObsSettings { get; init; }
 
-    public ObsSettings? ObsSettings { get; init; }
+    /// <summary>Current OBS WebSocket settings (shown on the pair page).</summary>
+    public Func<ObsSettings?>? GetObsSettings { get; init; }
 }
 
 public sealed record ObsSettings(int Port, string Password);

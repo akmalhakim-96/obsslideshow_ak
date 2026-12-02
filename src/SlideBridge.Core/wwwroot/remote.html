@@ -1,1 +1,268 @@
-<!doctype html><title>Remote</title>
+<!doctype html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#272a33">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Slides">
+<link rel="manifest" href="/remote.webmanifest">
+<title>Slideshow Remote</title>
+<style>
+  :root { --bg: #272a33; --bg2: #1b1d23; --btn: #3b3f4c; --fg: #e6e6e6; --dim: #9aa0aa; --live: #e5243b; --prev: #3ddc84; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.35 system-ui, "Segoe UI", Roboto, Arial, sans-serif; overflow-x: hidden; }
+  body { padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  header { position: sticky; top: 0; z-index: 5; background: var(--bg2); padding: 8px 12px; }
+  #status { font-size: 13px; color: var(--live); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #status.ok { color: var(--prev); } #status.warn { color: #f3a712; }
+  #pres { width: 100%; margin-top: 6px; background: var(--bg); color: var(--fg); border: 1px solid #444; border-radius: 8px; padding: 8px; font-size: 15px; }
+  #pres[hidden] { display: none; }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+  .tabs button { padding: 9px; font-size: 14px; }
+  .tabs button.on { background: var(--fg); color: #111; }
+  main { padding: 10px 12px 24px; }
+  section[hidden] { display: none; }
+  .lbl { font-size: 12px; color: var(--dim); margin: 2px 0 4px; }
+  .frame { position: relative; background: #000; border: 3px solid var(--live); border-radius: 8px; aspect-ratio: 16/9; overflow: hidden; }
+  .frame img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .frame .empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--dim); font-size: 13px; text-align: center; padding: 8px; }
+  .frame.black::after { content: "BLACK"; position: absolute; inset: 0; background: #000; color: #777; display: flex; align-items: center; justify-content: center; font-weight: 700; }
+  button { border: 0; border-radius: 10px; background: var(--btn); color: #fff; font: 700 16px system-ui, "Segoe UI", Roboto, Arial, sans-serif; padding: 12px 6px; touch-action: manipulation; user-select: none; }
+  button:active { filter: brightness(1.3); transform: scale(.98); }
+  button:disabled { opacity: .45; }
+  .nav { display: grid; grid-template-columns: 1fr 1.6fr; gap: 8px; margin-top: 10px; }
+  .nav button { min-height: 76px; font-size: 22px; }
+  #btnNext { background: #2f6fde; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  #btnBlack.on { background: #000; outline: 2px solid var(--fg); }
+  #btnShow { width: 100%; margin-top: 10px; background: var(--live); min-height: 54px; font-size: 18px; }
+  #grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
+  .thumb { position: relative; border: 3px solid transparent; border-radius: 6px; background: #000; aspect-ratio: 16/9; overflow: hidden; }
+  .thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .thumb .n { position: absolute; bottom: 2px; right: 3px; font-size: 11px; background: #000b; padding: 0 4px; border-radius: 3px; }
+  .thumb.pick { border-color: var(--prev); }
+  .thumb.live { border-color: var(--live); }
+  .msg { background: #3a2a1a; border: 1px solid #f3a712; border-radius: 8px; padding: 10px; color: #ffe2b0; margin-top: 10px; display: none; }
+  .msg.on { display: block; }
+  #audioStatus { font-size: 13px; color: var(--dim); margin-bottom: 8px; }
+  #audioStatus.bad { color: #f3a712; }
+  .row { background: var(--bg2); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+  .row .top { display: flex; align-items: center; gap: 8px; }
+  .row .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+  .row .db { color: var(--dim); font-size: 13px; width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
+  .row .mute { padding: 8px 12px; font-size: 14px; }
+  .row.muted .mute { background: var(--live); }
+  .row.muted input { opacity: .4; }
+  .row input[type=range] { width: 100%; margin-top: 10px; height: 32px; accent-color: var(--prev); }
+</style>
+</head>
+<body>
+<header>
+  <div id="status">● Menyambung…</div>
+  <select id="pres" hidden></select>
+  <div class="tabs">
+    <button id="tabSlides" class="on">Slide</button>
+    <button id="tabAudio">Volume OBS</button>
+  </div>
+</header>
+<main>
+  <section id="slides">
+    <div class="lbl" id="liveLabel">LIVE</div>
+    <div class="frame" id="liveFrame"><img id="liveImg" alt=""><div class="empty" id="liveEmpty">Slideshow belum mula</div></div>
+    <div class="nav">
+      <button id="btnPrev">◀ PREV</button>
+      <button id="btnNext">NEXT ▶</button>
+    </div>
+    <div class="row2">
+      <button id="btnBlack">BLACK</button>
+      <button id="btnStart">MULA</button>
+    </div>
+    <div class="msg" id="msg"></div>
+    <button id="btnShow" disabled>Pilih slide di bawah</button>
+    <div id="grid"></div>
+  </section>
+  <section id="audio" hidden>
+    <div id="audioStatus">Menunggu OBS…</div>
+    <div id="audioRows"></div>
+  </section>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  let ws = null, st = null, pick = 0, builtFor = null, audio = null;
+
+  const send = o => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
+  const img = (k, n) => `/${k}/${n}?v=${encodeURIComponent(st.thumbVersion)}`;
+
+  function connect() {
+    ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+    ws.onmessage = e => {
+      let m; try { m = JSON.parse(e.data); } catch { return; }
+      if (m.type === 'state') render(m);
+      else if (m.type === 'audio') renderAudio(m);
+    };
+    ws.onclose = () => {
+      ws = null;
+      $('status').className = '';
+      $('status').textContent = '● Terputus — pastikan telefon dan PC guna WiFi yang sama. Cuba sambung semula…';
+      setTimeout(connect, 1500);
+    };
+    ws.onerror = () => { try { ws.close(); } catch {} };
+  }
+
+  function setPick(n) {
+    pick = st && n >= 1 && n <= st.slideCount ? n : 0;
+    document.querySelectorAll('.thumb.pick').forEach(t => t.classList.remove('pick'));
+    const t = document.querySelector(`.thumb[data-slide="${pick}"]`);
+    if (t) t.classList.add('pick');
+    $('btnShow').disabled = !pick;
+    $('btnShow').textContent = pick ? `SHOW slide ${pick} ▶ LIVE` : 'Pilih slide di bawah';
+  }
+
+  function buildGrid() {
+    const g = $('grid');
+    g.textContent = '';
+    for (let n = 1; n <= st.slideCount; n++) {
+      const d = document.createElement('div');
+      d.className = 'thumb';
+      d.dataset.slide = n;
+      d.innerHTML = `<img loading="lazy" alt=""><span class="n">${n}</span>`;
+      d.querySelector('img').src = img('thumb', n);
+      d.addEventListener('click', () => setPick(n));
+      g.appendChild(d);
+    }
+    builtFor = st.thumbVersion + '|' + st.slideCount;
+  }
+
+  function render(s) {
+    st = s;
+    const status = $('status');
+    if (s.error) { status.className = 'warn'; status.textContent = '● ' + s.error; }
+    else { status.className = 'ok'; status.textContent = `● ${s.presentation} (${s.slideCount} slide)`; }
+
+    const names = s.presentations || [];
+    const sel = $('pres');
+    sel.hidden = names.length < 2;
+    const key = names.join('\n');
+    if (sel.dataset.key !== key) {
+      sel.textContent = '';
+      names.forEach((n, i) => { const o = document.createElement('option'); o.value = i; o.textContent = n; sel.appendChild(o); });
+      sel.dataset.key = key;
+    }
+    if (s.selected >= 0 && document.activeElement !== sel) sel.value = String(s.selected);
+
+    const msg = $('msg');
+    msg.textContent = s.error || (s.slideCount < 1 ? 'Tiada slide. Buka fail .pptx dalam PowerPoint.' : '');
+    msg.classList.toggle('on', !!msg.textContent);
+
+    if (builtFor !== s.thumbVersion + '|' + s.slideCount) { buildGrid(); setPick(0); }
+    if (pick > s.slideCount) setPick(0);
+
+    const sameFile = !s.livePresentation || s.livePresentation === s.presentation;
+    const liveAny = s.running && s.liveSlide > 0 ? s.liveSlide : 0;
+    const live = sameFile ? liveAny : 0;
+    document.querySelectorAll('.thumb.live').forEach(t => t.classList.remove('live'));
+    if (live) { const t = document.querySelector(`.thumb[data-slide="${live}"]`); if (t) t.classList.add('live'); }
+    $('liveLabel').textContent = live ? `LIVE — slide ${live}` : liveAny ? `LIVE — ${s.livePresentation} (slide ${liveAny})` : 'LIVE';
+    $('liveImg').style.display = live ? '' : 'none';
+    $('liveEmpty').style.display = live ? 'none' : '';
+    $('liveEmpty').textContent = liveAny && !live ? `Fail lain sedang live: ${s.livePresentation}` : 'Slideshow belum mula';
+    if (live) { const src = img('thumb', live); if ($('liveImg').getAttribute('src') !== src) $('liveImg').src = src; }
+    $('liveFrame').classList.toggle('black', !!s.black);
+    $('btnBlack').classList.toggle('on', !!s.black);
+    $('btnStart').textContent = s.running ? 'HENTI' : 'MULA';
+  }
+
+  // ---- OBS audio ----
+  const MIN_DB = -60;
+  const fmt = db => db <= MIN_DB ? '-∞ dB' : `${db.toFixed(1)} dB`;
+  const lastSent = {};
+  const dragging = {};
+
+  function renderAudio(a) {
+    audio = a;
+    const status = $('audioStatus');
+    status.className = a.connected ? '' : 'bad';
+    status.textContent = a.connected
+      ? (a.inputs.length ? 'Seret untuk ubah volume. Tekan 🔇 untuk mute.' : 'Tiada sumber audio dalam OBS.')
+      : (a.error || 'OBS belum disambungkan') + ' — tetapkan di PC: ikon SlideBridge → Remote telefon.';
+    const rows = $('audioRows');
+    const names = a.inputs.map(i => i.name);
+    if (rows.dataset.key !== names.join('\n')) {
+      rows.textContent = '';
+      for (const i of a.inputs) {
+        const r = document.createElement('div');
+        r.className = 'row';
+        r.dataset.input = i.name;
+        r.innerHTML = `<div class="top"><span class="name"></span><span class="db"></span><button class="mute">🔇</button></div>
+          <input type="range" min="${MIN_DB}" max="0" step="0.5">`;
+        r.querySelector('.name').textContent = i.name;
+        const range = r.querySelector('input');
+        const push = () => {
+          const db = Number(range.value);
+          r.querySelector('.db').textContent = fmt(db);
+          const now = Date.now();
+          if (now - (lastSent[i.name] || 0) > 80) { lastSent[i.name] = now; send({ cmd: 'volume', input: i.name, db: db <= MIN_DB ? -100 : db }); }
+        };
+        range.addEventListener('input', () => { dragging[i.name] = true; push(); });
+        range.addEventListener('change', () => {
+          lastSent[i.name] = 0; push(); dragging[i.name] = false;
+        });
+        r.querySelector('.mute').addEventListener('click', () => {
+          const cur = audio.inputs.find(x => x.name === i.name);
+          send({ cmd: 'mute', input: i.name, muted: !(cur && cur.muted) });
+        });
+        rows.appendChild(r);
+      }
+      rows.dataset.key = names.join('\n');
+    }
+    for (const i of a.inputs) {
+      const r = rows.querySelector(`.row[data-input="${CSS.escape(i.name)}"]`);
+      if (!r) continue;
+      r.classList.toggle('muted', i.muted);
+      if (!dragging[i.name]) {
+        const v = Math.max(MIN_DB, Math.min(0, i.db));
+        r.querySelector('input').value = String(v);
+        r.querySelector('.db').textContent = fmt(i.db < MIN_DB ? MIN_DB : i.db);
+      }
+    }
+  }
+
+  // ---- buttons ----
+  $('btnNext').onclick = () => send({ cmd: 'next' });
+  $('btnPrev').onclick = () => send({ cmd: 'prev' });
+  $('btnBlack').onclick = () => send({ cmd: 'black' });
+  $('btnStart').onclick = () => send({ cmd: st && st.running ? 'stop' : 'start' });
+  $('btnShow').onclick = () => {
+    if (!pick) return;
+    send({ cmd: 'show', slide: pick });
+    setPick(st && pick < st.slideCount ? pick + 1 : 0);
+  };
+  $('pres').onchange = e => send({ cmd: 'select', index: Number(e.target.value) });
+  const tab = which => {
+    $('tabSlides').classList.toggle('on', which === 'slides');
+    $('tabAudio').classList.toggle('on', which === 'audio');
+    $('slides').hidden = which !== 'slides';
+    $('audio').hidden = which !== 'audio';
+  };
+  $('tabSlides').onclick = () => tab('slides');
+  $('tabAudio').onclick = () => tab('audio');
+
+  // Deferred images (slide on air) come back as 204: retry quietly.
+  document.addEventListener('error', e => {
+    const im = e.target;
+    if (!(im instanceof HTMLImageElement) || !im.getAttribute('src')) return;
+    const tries = Number(im.dataset.tries || 0);
+    if (tries >= 20) return;
+    im.dataset.tries = String(tries + 1);
+    const base = im.getAttribute('src').replace(/&r=\d+$/, '');
+    setTimeout(() => { if (im.getAttribute('src').startsWith(base)) im.src = base + '&r=' + Date.now(); }, 3000);
+  }, true);
+
+  connect();
+})();
+</script>
+</body>
+</html>

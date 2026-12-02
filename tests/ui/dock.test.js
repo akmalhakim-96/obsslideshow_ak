@@ -184,6 +184,46 @@ const state = async () => (await fetch(BASE + '/state')).json();
       } finally { await stop(two); }
     });
 
+    await step('phone remote: big buttons, tap a slide to show it, OBS volume and mute', async () => {
+      const ph = await startDemo(PORT + 4, 8);
+      const B = `http://127.0.0.1:${PORT + 4}`;
+      const st = async () => (await fetch(B + '/state')).json();
+      const au = async () => (await fetch(B + '/obs/status')).json();
+      try {
+        const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
+        const m = await ctx.newPage();
+        await m.goto(B + '/remote');
+        await m.waitForSelector('#grid .thumb[data-slide="8"]');
+        await m.waitForFunction(() => document.querySelector('#status').textContent.includes('Demo.pptx'));
+        await m.tap('#btnNext');
+        await m.waitForFunction(async () => (await (await fetch('/state')).json()).liveSlide === 1);
+        await m.tap('#btnNext');
+        await m.waitForFunction(() => /slide 2/.test(document.querySelector('#liveLabel').textContent));
+        await m.tap('#grid .thumb[data-slide="5"]');
+        assert.match(await m.textContent('#btnShow'), /5/);
+        assert.strictEqual((await st()).liveSlide, 2, 'tapping a thumbnail must not change live');
+        await m.tap('#btnShow');
+        await m.waitForSelector('#grid .thumb[data-slide="5"].live');
+        assert.ok(await m.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'horizontal scroll on phone');
+        const r = await m.evaluate(() => document.querySelector('#btnNext').getBoundingClientRect().height);
+        assert.ok(r >= 64, 'NEXT button too small for a thumb: ' + r);
+        await m.screenshot({ path: path.join(ROOT, 'docs/remote-slides.png') });
+        // audio tab
+        await m.tap('#tabAudio');
+        await m.waitForSelector('#audio .row[data-input="Mic/Aux"]');
+        assert.strictEqual(await m.locator('#audio .row').count(), 3);
+        await m.$eval('#audio .row[data-input="Mic/Aux"] input[type=range]', el => {
+          el.value = '-20'; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        await m.waitForFunction(async () => (await (await fetch('/obs/status')).json()).inputs.find(i => i.name === 'Mic/Aux').db === -20);
+        await m.tap('#audio .row[data-input="Desktop Audio"] .mute');
+        await m.waitForFunction(async () => (await (await fetch('/obs/status')).json()).inputs.find(i => i.name === 'Desktop Audio').muted === true);
+        await m.waitForSelector('#audio .row[data-input="Desktop Audio"].muted');
+        await m.screenshot({ path: path.join(ROOT, 'docs/remote-audio.png') });
+        await ctx.close();
+      } finally { await stop(ph); }
+    });
+
     console.log(`\nPASS ${results.length} checks`);
   } catch (e) {
     console.error('FAIL', e.message);

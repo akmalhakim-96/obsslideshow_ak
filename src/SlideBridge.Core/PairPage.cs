@@ -39,7 +39,7 @@ internal static class PairPage
                 """;
         }
 
-        var obs = opt.ObsSettings ?? new ObsSettings(4455, "");
+        var obs = opt.GetObsSettings?.Invoke() ?? new ObsSettings(4455, "");
         var status = opt.Audio?.Current ?? AudioState.Off;
         string statusHtml = status.Connected
             ? $"<span class=ok>&#9679; OBS bersambung ({status.Inputs.Count} sumber audio)</span>"
