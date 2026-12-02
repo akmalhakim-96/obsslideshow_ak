@@ -80,7 +80,7 @@ Kawal slide dan volume OBS dari telefon. Tak perlu install app.
 
 Dalam telefon ada dua tab:
 - **Slide:** gambar slide LIVE, dengan **3 slide seterusnya** (NEXT 1, 2, 3) di bawahnya. Ada butang besar **PREV / NEXT**, **BLACK**, **MULA/HENTI**, dan grid slide. **Double-tap** mana-mana slide untuk terus live. Atau tap sekali untuk pilih, kemudian tekan **SHOW slide n ▶ LIVE**. Kalau ada lebih dari satu fail dibuka, pilihan fail keluar di atas.
-- **Volume OBS:** slider dan butang 🔇 untuk setiap sumber audio dalam OBS.
+- **Volume OBS:** slider dan butang 🔇 untuk setiap sumber audio dalam OBS. Untuk susun semula, tekan dan tahan **☰** di kiri, kemudian seret ke atas atau ke bawah. Susunan disimpan dalam telefon tersebut.
 
 **Untuk volume OBS (sekali sahaja):**
 1. Dalam OBS, buka **Tools → WebSocket Server Settings**, tandakan **Enable WebSocket server**, kemudian klik **Show Connect Info**.
