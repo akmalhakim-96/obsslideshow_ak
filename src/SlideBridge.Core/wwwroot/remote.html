@@ -56,6 +56,11 @@
   .msg.on { display: block; }
   #audioStatus { font-size: 13px; color: var(--dim); margin-bottom: 8px; }
   #audioStatus.bad { color: #f3a712; }
+  .gh { font-size: 12px; font-weight: 700; letter-spacing: .4px; color: var(--dim); margin: 14px 2px 6px; }
+  .gh.live { color: #ff6b7d; margin-top: 4px; }
+  .gh[hidden] { display: none; }
+  #audioLive .row { border-left: 4px solid var(--live); }
+  #audioOther .row { opacity: .85; }
   .row { background: var(--bg2); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
   .row .top { display: flex; align-items: center; gap: 8px; }
   .row .handle { flex: none; width: 34px; height: 34px; margin-left: -6px; display: flex; align-items: center; justify-content: center;
@@ -102,7 +107,12 @@
   </section>
   <section id="audio" hidden>
     <div id="audioStatus">Menunggu OBS…</div>
-    <div id="audioRows"></div>
+    <div id="audioRows">
+      <div class="gh live" id="ghLive">🔴 LIVE SEKARANG — sedang keluar di OBS</div>
+      <div id="audioLive" class="grp"></div>
+      <div class="gh" id="ghOther">LAIN-LAIN — tidak dalam scene live</div>
+      <div id="audioOther" class="grp"></div>
+    </div>
   </section>
 </main>
 <script>
@@ -244,9 +254,15 @@
       : (a.error || 'OBS belum disambungkan') + ' — tetapkan di PC: ikon SlideBridge → Remote telefon.';
     const rows = $('audioRows');
     const names = sortByOrder(a.inputs.map(i => i.name));
-    if (rows.dataset.key !== names.join('\n')) {
-      rows.textContent = '';
-      for (const i of names.map(n => a.inputs.find(x => x.name === n))) {
+    const isLive = n => { const x = a.inputs.find(i => i.name === n); return !!(x && x.live); };
+    const liveNames = names.filter(isLive), otherNames = names.filter(n => !isLive(n));
+    const key = liveNames.join('\n') + '|' + otherNames.join('\n');
+    $('ghLive').hidden = !a.connected || !liveNames.length;
+    $('ghOther').hidden = !a.connected || !otherNames.length;
+    if (rows.dataset.key !== key) {
+      $('audioLive').textContent = '';
+      $('audioOther').textContent = '';
+      for (const i of [...liveNames, ...otherNames].map(n => a.inputs.find(x => x.name === n))) {
         const r = document.createElement('div');
         r.className = 'row';
         r.dataset.input = i.name;
@@ -269,9 +285,9 @@
           send({ cmd: 'mute', input: i.name, muted: !(cur && cur.muted) });
         });
         r.querySelector('.handle').addEventListener('pointerdown', e => startDrag(e, r));
-        rows.appendChild(r);
+        (i.live ? $('audioLive') : $('audioOther')).appendChild(r);
       }
-      rows.dataset.key = names.join('\n');
+      rows.dataset.key = key;
     }
     for (const i of a.inputs) {
       const r = rows.querySelector(`.row[data-input="${CSS.escape(i.name)}"]`);
@@ -298,11 +314,13 @@
     // keep the position of sources that are not in OBS right now
     const old = savedOrder().filter(n => !now.includes(n));
     try { localStorage.setItem(ORDER_KEY, JSON.stringify([...now, ...old])); } catch {}
-    $('audioRows').dataset.key = now.join('\n');
+    // Re-render from the saved order (rows can only move within their own group).
+    $('audioRows').dataset.key = '';
+    if (audio) renderAudio(audio);
   }
   function startDrag(e, row) {
     e.preventDefault();
-    const box = $('audioRows');
+    const box = row.parentElement;
     // Listen on the window: moving the row in the page drops pointer capture on the handle.
     const id = e.pointerId;
     row.classList.add('dragging');

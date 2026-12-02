@@ -4,7 +4,7 @@ namespace SlideBridge.Core;
 public sealed class DemoAudio : IAudioMixer
 {
     readonly object _gate = new();
-    AudioState _state = new(true, null, new[] { new AudioInput("Mic/Aux", -6, false), new AudioInput("Desktop Audio", 0, false), new AudioInput("PowerPoint", -3, false) });
+    AudioState _state = new(true, null, new[] { new AudioInput("Mic/Aux", -6, false, true), new AudioInput("Desktop Audio", 0, false, true), new AudioInput("PowerPoint", -3, false, true), new AudioInput("Video intro", -10, false, false) });
 
     public AudioState Current { get { lock (_gate) return _state; } }
     public event Action<AudioState>? Changed;

@@ -13,7 +13,7 @@ namespace SlideBridge.Core;
 /// </summary>
 public sealed class ObsAudio : IAudioMixer, IDisposable
 {
-    const int EventSubInputs = 1 << 3;
+    const int EventSubInputs = 1 << 3, EventSubInputActiveStateChanged = 1 << 17;
     const int AuthFailedClose = 4009;
 
     readonly Func<ObsSettings?> _settings;
@@ -84,7 +84,7 @@ public sealed class ObsAudio : IAudioMixer, IDisposable
     async Task RunSessionAsync(ClientWebSocket ws, ObsSettings s, CancellationToken ct)
     {
         var hello = await ReceiveAsync(ws, ct) ?? throw new IOException("no hello");
-        var identify = new JsonObject { ["rpcVersion"] = 1, ["eventSubscriptions"] = EventSubInputs };
+        var identify = new JsonObject { ["rpcVersion"] = 1, ["eventSubscriptions"] = EventSubInputs | EventSubInputActiveStateChanged };
         if (hello["d"]?["authentication"] is JsonObject auth)
         {
             string salt = auth["salt"]!.GetValue<string>(), challenge = auth["challenge"]!.GetValue<string>();
@@ -169,6 +169,10 @@ public sealed class ObsAudio : IAudioMixer, IDisposable
             case "InputMuteStateChanged" when name != null:
                 Update(name, i => i with { Muted = data!["inputMuted"]!.GetValue<bool>() });
                 break;
+            case "InputActiveStateChanged" when name != null:
+                bool active = data?["videoActive"]?.GetValue<bool>() ?? false;
+                Update(name, i => i with { Live = active || IsGlobal(name) });
+                break;
             case "InputCreated" or "InputRemoved" or "InputNameChanged":
                 _ = Task.Run(LoadInputsAsync);
                 break;
@@ -180,6 +184,7 @@ public sealed class ObsAudio : IAudioMixer, IDisposable
         try
         {
             var list = await RequestAsync("GetInputList", new JsonObject());
+            await LoadGlobalAsync();
             var result = new List<AudioInput>();
             foreach (var item in list?["inputs"]?.AsArray() ?? new JsonArray())
             {
@@ -190,7 +195,17 @@ public sealed class ObsAudio : IAudioMixer, IDisposable
                     // Sources without audio (window capture, images...) answer this request with an error.
                     var vol = await RequestAsync("GetInputVolume", new JsonObject { ["inputName"] = name });
                     var mute = await RequestAsync("GetInputMute", new JsonObject { ["inputName"] = name });
-                    result.Add(new AudioInput(name, Db(vol?["inputVolumeDb"]), mute?["inputMuted"]?.GetValue<bool>() ?? false));
+                    bool live = IsGlobal(name);
+                    if (!live)
+                    {
+                        try
+                        {
+                            var act = await RequestAsync("GetSourceActive", new JsonObject { ["sourceName"] = name });
+                            live = act?["videoActive"]?.GetValue<bool>() ?? false;
+                        }
+                        catch (InvalidOperationException) { }
+                    }
+                    result.Add(new AudioInput(name, Db(vol?["inputVolumeDb"]), mute?["inputMuted"]?.GetValue<bool>() ?? false, live));
                 }
                 catch (InvalidOperationException) { }
             }
@@ -198,6 +213,25 @@ public sealed class ObsAudio : IAudioMixer, IDisposable
             Publish(true, null);
         }
         catch (Exception) { /* connection dropped; the loop reports it */ }
+    }
+
+    /// <summary>Desktop Audio / Mic set in OBS Settings → Audio play in every scene.</summary>
+    HashSet<string> _global = new();
+
+    bool IsGlobal(string name) { lock (_gate) return _global.Contains(name); }
+
+    async Task LoadGlobalAsync()
+    {
+        try
+        {
+            var sp = await RequestAsync("GetSpecialInputs", new JsonObject());
+            var set = new HashSet<string>();
+            if (sp is JsonObject o)
+                foreach (var kv in o)
+                    if (kv.Value is JsonValue v && v.TryGetValue<string>(out var n) && !string.IsNullOrEmpty(n)) set.Add(n);
+            lock (_gate) _global = set;
+        }
+        catch (InvalidOperationException) { }
     }
 
     async Task<JsonNode?> RequestAsync(string type, JsonObject data)

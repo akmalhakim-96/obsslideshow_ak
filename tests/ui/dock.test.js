@@ -228,7 +228,10 @@ const state = async () => (await fetch(BASE + '/state')).json();
         // audio tab
         await m.tap('#tabAudio');
         await m.waitForSelector('#audio .row[data-input="Mic/Aux"]');
-        assert.strictEqual(await m.locator('#audio .row').count(), 3);
+        assert.strictEqual(await m.locator('#audio .row').count(), 4);
+        // sources heard in OBS's program right now are listed first, the rest below
+        assert.deepStrictEqual(await m.$$eval('#audioLive .row', rs => rs.map(r => r.dataset.input)), ['Mic/Aux', 'Desktop Audio', 'PowerPoint']);
+        assert.deepStrictEqual(await m.$$eval('#audioOther .row', rs => rs.map(r => r.dataset.input)), ['Video intro']);
         await m.$eval('#audio .row[data-input="Mic/Aux"] input[type=range]', el => {
           el.value = '-20'; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
         });
@@ -239,7 +242,7 @@ const state = async () => (await fetch(BASE + '/state')).json();
         await m.screenshot({ path: path.join(ROOT, 'docs/remote-audio.png') });
         // drag "PowerPoint" (3rd) to the top by its handle; order is kept after reload
         const order = () => m.$$eval('#audio .row', rs => rs.map(r => r.dataset.input));
-        assert.deepStrictEqual(await order(), ['Mic/Aux', 'Desktop Audio', 'PowerPoint']);
+        assert.deepStrictEqual(await order(), ['Mic/Aux', 'Desktop Audio', 'PowerPoint', 'Video intro']);
         const h = await m.$('#audio .row[data-input="PowerPoint"] .handle');
         const hb = await h.boundingBox();
         const top = await (await m.$('#audio .row[data-input="Mic/Aux"]')).boundingBox();
@@ -248,11 +251,11 @@ const state = async () => (await fetch(BASE + '/state')).json();
         for (let y = hb.y; y > top.y + 5; y -= 20) await m.mouse.move(hb.x + hb.width / 2, y);
         await m.mouse.move(hb.x + hb.width / 2, top.y + 5);
         await m.mouse.up();
-        assert.deepStrictEqual(await order(), ['PowerPoint', 'Mic/Aux', 'Desktop Audio']);
+        assert.deepStrictEqual(await order(), ['PowerPoint', 'Mic/Aux', 'Desktop Audio', 'Video intro']);
         await m.reload();
         await m.tap('#tabAudio');
         await m.waitForSelector('#audio .row[data-input="Mic/Aux"]');
-        assert.deepStrictEqual(await order(), ['PowerPoint', 'Mic/Aux', 'Desktop Audio']);
+        assert.deepStrictEqual(await order(), ['PowerPoint', 'Mic/Aux', 'Desktop Audio', 'Video intro']);
         // dragging must not have changed any volume
         const vols = (await au()).inputs.map(i => i.name + ':' + i.db).join(',');
         assert.ok(vols.includes('PowerPoint:-3'), vols);

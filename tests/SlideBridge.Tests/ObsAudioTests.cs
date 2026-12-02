@@ -14,7 +14,19 @@ using Xunit;
 sealed class FakeObs : IAsyncDisposable
 {
     public const string Password = "obs-pass";
-    public readonly Dictionary<string, (double db, bool muted)> Audio = new() { ["Mic/Aux"] = (-6, false), ["Desktop Audio"] = (0, false) };
+    public readonly Dictionary<string, (double db, bool muted)> Audio = new()
+    {
+        ["Mic/Aux"] = (-6, false), ["Desktop Audio"] = (0, false), ["Video A"] = (-3, false), ["Video B"] = (-10, false),
+    };
+    /// Media sources shown in the current program scene. Global audio (Desktop/Mic) is always heard.
+    public readonly HashSet<string> Active = new() { "Video A" };
+    WebSocket? _client;
+
+    public Task SetActiveAsync(string input, bool active)
+    {
+        if (active) Active.Add(input); else Active.Remove(input);
+        return Send(_client!, new { op = 5, d = new { eventType = "InputActiveStateChanged", eventIntent = 1 << 17, eventData = new { inputName = input, videoActive = active } } });
+    }
     readonly WebApplication _app;
     public int Port { get; }
 
@@ -52,6 +64,7 @@ sealed class FakeObs : IAsyncDisposable
             return;
         }
         await Send(ws, new { op = 2, d = new { negotiatedRpcVersion = 1 } });
+        _client = ws;
         while (ws.State == WebSocketState.Open)
         {
             var msg = await Receive(ws);
@@ -71,6 +84,13 @@ sealed class FakeObs : IAsyncDisposable
                 case "GetInputVolume":
                     if (input != null && Audio.TryGetValue(input, out var a)) response = new { inputVolumeDb = a.db, inputVolumeMul = Math.Pow(10, a.db / 20) };
                     else ok = false;
+                    break;
+                case "GetSpecialInputs":
+                    response = new { desktop1 = "Desktop Audio", desktop2 = (string?)null, mic1 = "Mic/Aux", mic2 = (string?)null, mic3 = (string?)null, mic4 = (string?)null };
+                    break;
+                case "GetSourceActive":
+                    var src = data?["sourceName"]?.GetValue<string>();
+                    response = new { videoActive = src != null && Active.Contains(src), videoShowing = src != null && Active.Contains(src) };
                     break;
                 case "GetInputMute":
                     if (input != null && Audio.TryGetValue(input, out var m)) response = new { inputMuted = m.muted }; else ok = false;
@@ -128,7 +148,7 @@ public class ObsAudioTests
         audio.Start();
         var s = await WaitFor(audio, x => x.Connected);
         Assert.True(s.Connected, s.Error);
-        Assert.Equal(new[] { "Mic/Aux", "Desktop Audio" }, s.Inputs.Select(i => i.Name));
+        Assert.Equal(new[] { "Mic/Aux", "Desktop Audio", "Video A", "Video B" }, s.Inputs.Select(i => i.Name));
         Assert.Equal(-6, s.Inputs[0].Db, 1);
     }
 
@@ -145,6 +165,30 @@ public class ObsAudioTests
         var s = await WaitFor(audio, x => x.Inputs.Any(i => i.Name == "Desktop Audio" && i.Muted) && x.Inputs.Any(i => i.Name == "Mic/Aux" && Math.Abs(i.Db + 20) < 0.1));
         Assert.Equal(-20, obs.Audio["Mic/Aux"].db, 1);
         Assert.True(s.Inputs.Single(i => i.Name == "Desktop Audio").Muted);
+    }
+
+    [Fact]
+    public async Task Live_marks_global_audio_and_sources_in_the_program_scene()
+    {
+        int port = Interlocked.Increment(ref _port);
+        await using var obs = await FakeObs.StartAsync(port);
+        using var audio = new ObsAudio(() => new ObsSettings(port, FakeObs.Password));
+        audio.Start();
+        var s = await WaitFor(audio, x => x.Connected && x.Inputs.Count == 4);
+        bool Live(AudioState st, string n) => st.Inputs.Single(i => i.Name == n).Live;
+        Assert.True(Live(s, "Mic/Aux"));
+        Assert.True(Live(s, "Desktop Audio"));
+        Assert.True(Live(s, "Video A"));
+        Assert.False(Live(s, "Video B"));
+        Assert.Contains("\"live\":true", s.ToJson());
+
+        // the operator switches scene in OBS: Video B goes on air, Video A off
+        await obs.SetActiveAsync("Video B", true);
+        await obs.SetActiveAsync("Video A", false);
+        s = await WaitFor(audio, x => Live(x, "Video B") && !Live(x, "Video A"));
+        Assert.True(Live(s, "Video B"));
+        Assert.False(Live(s, "Video A"));
+        Assert.True(Live(s, "Mic/Aux"));
     }
 
     [Fact]

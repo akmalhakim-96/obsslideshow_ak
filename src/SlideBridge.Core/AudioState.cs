@@ -2,7 +2,8 @@ using System.Text.Json;
 
 namespace SlideBridge.Core;
 
-public sealed record AudioInput(string Name, double Db, bool Muted);
+/// <param name="Live">Heard in the program output now: global audio (Desktop/Mic) or a source in the program scene.</param>
+public sealed record AudioInput(string Name, double Db, bool Muted, bool Live = false);
 
 /// <summary>OBS audio sources as the phone remote shows them.</summary>
 public sealed record AudioState(bool Connected, string? Error, IReadOnlyList<AudioInput> Inputs)
@@ -14,7 +15,7 @@ public sealed record AudioState(bool Connected, string? Error, IReadOnlyList<Aud
         type = "audio",
         connected = Connected,
         error = Error,
-        inputs = Inputs.Select(i => new { name = i.Name, db = Math.Round(i.Db, 1), muted = i.Muted }),
+        inputs = Inputs.Select(i => new { name = i.Name, db = Math.Round(i.Db, 1), muted = i.Muted, live = i.Live }),
     });
 
     public bool Equals(AudioState? o) =>
