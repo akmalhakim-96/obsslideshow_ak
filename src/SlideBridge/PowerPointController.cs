@@ -107,22 +107,24 @@ public sealed class PowerPointController : IPresentationController, IDisposable
                 _refresh++;
                 break;
             case CommandKind.Start:
-                if (ShowWindow(pres) == null) StartShowExclusive(pres);
+                if (ShowWindow(pres) == null) Focus(StartShowExclusive(pres));
                 break;
             case CommandKind.Show:
             {
                 // SHOW always sends the file selected in the panel live (ending another file's show).
                 var win = ShowWindow(pres) ?? StartShowExclusive(pres);
                 Unblack(win);
+                Focus(win);
                 win.View.GotoSlide(c.Slide);
                 break;
             }
             // NEXT / PREV / BLACK / STOP act on whatever is live (the clicker drives the live show).
             case CommandKind.Next:
-                if (running == null) StartShowExclusive(pres); else { Unblack(running); running.View.Next(); }
+                if (running == null) Focus(StartShowExclusive(pres));
+                else { Unblack(running); Focus(running); running.View.Next(); }
                 break;
             case CommandKind.Prev:
-                if (running != null) { Unblack(running); running.View.Previous(); }
+                if (running != null) { Unblack(running); Focus(running); running.View.Previous(); }
                 break;
             case CommandKind.Black:
                 if (running != null)
@@ -169,6 +171,43 @@ public sealed class PowerPointController : IPresentationController, IDisposable
     /// </summary>
     public bool Borderless { get; set; } = true;
 
+    /// <summary>
+    /// Make the slideshow window the active window before moving to a slide. PowerPoint plays videos
+    /// smoothly only when its show window is active (navigating inside the show worked; NEXT from the
+    /// OBS panel, with OBS active, made videos stutter). Keyboard focus moves to the show; panel buttons
+    /// and the clicker keep working.
+    /// </summary>
+    public bool FocusShow { get; set; } = true;
+
+    /// <summary>Top-left pixel for the slide-only window: a second monitor if present, else the main one.</summary>
+    static (int X, int Y) ShowOrigin()
+    {
+        try
+        {
+            var other = System.Windows.Forms.Screen.AllScreens.FirstOrDefault(sc => !sc.Primary);
+            var b = (other ?? System.Windows.Forms.Screen.PrimaryScreen)!.Bounds;
+            return (b.Left, b.Top);
+        }
+        catch { return (0, 0); }
+    }
+
+    void Focus(dynamic win)
+    {
+        if (!FocusShow) return;
+        try
+        {
+            IntPtr hwnd = new IntPtr((int)win.HWND);
+            IntPtr fg = GetForegroundWindow();
+            if (hwnd == IntPtr.Zero || fg == hwnd) return;
+            // Windows only lets the foreground thread hand over focus: attach to it for the switch.
+            uint fgThread = GetWindowThreadProcessId(fg, IntPtr.Zero), me = GetCurrentThreadId();
+            bool attached = fgThread != 0 && fgThread != me && AttachThreadInput(me, fgThread, true);
+            try { SetForegroundWindow(hwnd); }
+            finally { if (attached) AttachThreadInput(me, fgThread, false); }
+        }
+        catch (Exception ex) { Log.Write("focus show failed: " + ex.Message); }
+    }
+
     /// <summary>Slide-only window width in screen pixels; height follows the slide's aspect ratio.</summary>
     const int ShowWidthPx = 1280;
 
@@ -204,7 +243,8 @@ public sealed class PowerPointController : IPresentationController, IDisposable
             // COM sizes are in points (1/72 inch); convert from pixels with the screen DPI.
             float dpi = GetDpiForSystem();
             float k = 72f / (dpi > 0 ? dpi : 96f);
-            win.Left = 0f; win.Top = 0f;
+            var (x, y) = ShowOrigin();
+            win.Left = x * k; win.Top = y * k;
             win.Width = wPx * k;
             win.Height = hPx * k;
         }
@@ -218,14 +258,15 @@ public sealed class PowerPointController : IPresentationController, IDisposable
                 IntPtr hwnd = new IntPtr((int)win.HWND);
                 if (GetWindowRect(hwnd, out var r) && (r.Right - r.Left > wPx + 4 || r.Bottom - r.Top > hPx + 4))
                 {
-                    SetWindowPos(hwnd, IntPtr.Zero, 0, 0, wPx, hPx, SWP_NOZORDER | SWP_NOACTIVATE);
+                    var (x, y) = ShowOrigin();
+                    SetWindowPos(hwnd, IntPtr.Zero, x, y, wPx, hPx, SWP_NOZORDER | SWP_NOACTIVATE);
                     Log.Write($"slideshow resized with SetWindowPos to {wPx}x{hPx}");
                 }
             }
             catch (Exception ex) { Log.Write("resize via Win32 failed: " + ex.Message); }
         }
 
-        if (prevFocus != IntPtr.Zero) SetForegroundWindow(prevFocus);
+        if (!FocusShow && prevFocus != IntPtr.Zero) SetForegroundWindow(prevFocus);
         return win;
     }
 
@@ -391,6 +432,9 @@ public sealed class PowerPointController : IPresentationController, IDisposable
 
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern uint GetDpiForSystem();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, IntPtr pid);
+    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll")] static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool attach);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
     const uint SWP_NOZORDER = 0x0004, SWP_NOACTIVATE = 0x0010;

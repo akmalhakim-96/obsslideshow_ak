@@ -68,6 +68,13 @@ Kebanyakan animasi dan video akan ikut sekali. Ada sesetengah efek khas Canva ya
 
 Untuk guna kekunci, klik dulu di dalam panel supaya panel aktif.
 
+### Video dalam slide
+
+- Video PowerPoint hanya main lancar bila **tetingkap slideshow aktif**. Sebab tu, bila awak tekan SHOW, NEXT atau PREV (dari panel atau pointer), SlideBridge akan aktifkan tetingkap slideshow dulu. Fokus kekunci ikut beralih ke slideshow. Butang panel dan pointer tetap berfungsi, dan kekunci anak panah juga terus berfungsi dalam slideshow.
+- Kalau ada monitor kedua, tetingkap slideshow akan diletakkan di monitor kedua supaya ia tak tutup OBS.
+- Untuk matikan ciri ni: klik kanan ikon tray dan buang tanda **Aktifkan slideshow bila tukar slide**.
+- Thumbnail dijana semasa slideshow belum berjalan. Untuk fail yang ada banyak slide, tunggu sekitar 1 minit selepas buka fail sebelum tekan MULA.
+
 ### Dua fail atau lebih
 
 - Di atas panel ada **Fail: [nama fail ▼]** yang menyenaraikan semua fail `.pptx` yang dibuka dalam PowerPoint.

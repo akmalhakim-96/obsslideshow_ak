@@ -13,6 +13,7 @@ sealed class TrayApp : IDisposable
     readonly ToolStripMenuItem _autostart;
     readonly ToolStripMenuItem _clickerItem;
     readonly ToolStripMenuItem _borderlessItem;
+    readonly ToolStripMenuItem _focusItem;
     ClickerHook? _clicker;
     const string SettingsKey = @"Software\SlideBridge";
     readonly PowerPointController _ppt = new();
@@ -48,6 +49,13 @@ sealed class TrayApp : IDisposable
         };
         _ppt.Borderless = _borderlessItem.Checked;
         menu.Items.Add(_borderlessItem);
+        _focusItem = new ToolStripMenuItem("Aktifkan slideshow bila tukar slide (video lancar)", null, (_, _) => ToggleFocus())
+        {
+            Checked = ReadSetting("FocusShow", 1) != 0,
+            ToolTipText = "Video PowerPoint main lancar hanya bila tetingkap slideshow aktif.",
+        };
+        _ppt.FocusShow = _focusItem.Checked;
+        menu.Items.Add(_focusItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Keluar", null, (_, _) => Quit());
 
@@ -114,6 +122,14 @@ sealed class TrayApp : IDisposable
     {
         using var k = Registry.CurrentUser.OpenSubKey(SettingsKey);
         return k?.GetValue(name) as int? ?? fallback;
+    }
+
+    void ToggleFocus()
+    {
+        bool on = !_focusItem.Checked;
+        using (var k = Registry.CurrentUser.CreateSubKey(SettingsKey)) k.SetValue("FocusShow", on ? 1 : 0, RegistryValueKind.DWord);
+        _focusItem.Checked = on;
+        _ppt.FocusShow = on;
     }
 
     void ToggleBorderless()
