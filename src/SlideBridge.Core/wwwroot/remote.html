@@ -61,6 +61,12 @@
   .gh[hidden] { display: none; }
   #audioLive .row { border-left: 4px solid var(--live); }
   #audioOther .row { opacity: .85; }
+  .row .hide { padding: 8px 10px; font-size: 14px; background: transparent; color: var(--dim); }
+  button.hiddenhead { display: block; width: 100%; text-align: left; background: transparent; padding: 10px 2px; margin-top: 16px; }
+  button.hiddenhead[hidden] { display: none; }
+  .hid { display: flex; align-items: center; gap: 8px; background: var(--bg2); border-radius: 10px; padding: 8px 12px; margin-bottom: 6px; opacity: .8; }
+  .hid .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hid .unhide { padding: 8px 12px; font-size: 14px; }
   .row { background: var(--bg2); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
   .row .top { display: flex; align-items: center; gap: 8px; }
   .row .handle { flex: none; width: 34px; height: 34px; margin-left: -6px; display: flex; align-items: center; justify-content: center;
@@ -112,6 +118,8 @@
       <div id="audioLive" class="grp"></div>
       <div class="gh" id="ghOther">LAIN-LAIN — tidak dalam scene live</div>
       <div id="audioOther" class="grp"></div>
+      <button class="gh hiddenhead" id="ghHidden" hidden></button>
+      <div id="hiddenList" hidden></div>
     </div>
   </section>
 </main>
@@ -253,7 +261,10 @@
       ? (a.inputs.length ? 'Seret untuk ubah volume. Tekan 🔇 untuk mute.' : 'Tiada sumber audio dalam OBS.')
       : (a.error || 'OBS belum disambungkan') + ' — tetapkan di PC: ikon SlideBridge → Remote telefon.';
     const rows = $('audioRows');
-    const names = sortByOrder(a.inputs.map(i => i.name));
+    const hiddenSet = new Set(savedHidden());
+    const allNames = sortByOrder(a.inputs.map(i => i.name));
+    const names = allNames.filter(n => !hiddenSet.has(n));
+    renderHidden(allNames.filter(n => hiddenSet.has(n)));
     const isLive = n => { const x = a.inputs.find(i => i.name === n); return !!(x && x.live); };
     const liveNames = names.filter(isLive), otherNames = names.filter(n => !isLive(n));
     const key = liveNames.join('\n') + '|' + otherNames.join('\n');
@@ -266,7 +277,7 @@
         const r = document.createElement('div');
         r.className = 'row';
         r.dataset.input = i.name;
-        r.innerHTML = `<div class="top"><span class="handle" title="Tekan, tahan dan seret untuk susun">☰</span><span class="name"></span><span class="db"></span><button class="mute">🔇</button></div>
+        r.innerHTML = `<div class="top"><span class="handle" title="Tekan, tahan dan seret untuk susun">☰</span><span class="name"></span><span class="db"></span><button class="hide" title="Sembunyi">👁 Sembunyi</button><button class="mute">🔇</button></div>
           <input type="range" min="${MIN_DB}" max="0" step="0.5">`;
         r.querySelector('.name').textContent = i.name;
         const range = r.querySelector('input');
@@ -285,6 +296,7 @@
           send({ cmd: 'mute', input: i.name, muted: !(cur && cur.muted) });
         });
         r.querySelector('.handle').addEventListener('pointerdown', e => startDrag(e, r));
+        r.querySelector('.hide').addEventListener('click', () => setHidden(i.name, true));
         (i.live ? $('audioLive') : $('audioOther')).appendChild(r);
       }
       rows.dataset.key = key;
@@ -309,6 +321,40 @@
     const rank = n => { const i = order.indexOf(n); return i < 0 ? order.length + names.indexOf(n) : i; };
     return [...names].sort((x, y) => rank(x) - rank(y));
   }
+  // ---- hidden sources (kept on this phone) ----
+  const HIDDEN_KEY = 'sb.audioHidden';
+  let hiddenOpen = false;
+  function savedHidden() { try { return JSON.parse(localStorage.getItem(HIDDEN_KEY) || '[]'); } catch { return []; } }
+  function setHidden(name, hide) {
+    const set = new Set(savedHidden());
+    if (hide) set.add(name); else set.delete(name);
+    try { localStorage.setItem(HIDDEN_KEY, JSON.stringify([...set])); } catch {}
+    $('audioRows').dataset.key = '';
+    if (audio) renderAudio(audio);
+  }
+  function renderHidden(names) {
+    const head = $('ghHidden'), list = $('hiddenList');
+    head.hidden = !names.length;
+    head.textContent = `${hiddenOpen ? '▾' : '▸'} TERSEMBUNYI (${names.length}) — tekan untuk ${hiddenOpen ? 'tutup' : 'lihat'}`;
+    list.hidden = !hiddenOpen || !names.length;
+    if (list.dataset.key === names.join('\n')) return;
+    list.textContent = '';
+    for (const n of names) {
+      const d = document.createElement('div');
+      d.className = 'hid';
+      d.dataset.input = n;
+      d.innerHTML = '<span class="name"></span><button class="unhide">Tunjuk</button>';
+      d.querySelector('.name').textContent = n;
+      d.querySelector('.unhide').addEventListener('click', () => setHidden(n, false));
+      list.appendChild(d);
+    }
+    list.dataset.key = names.join('\n');
+  }
+  $('ghHidden').addEventListener('click', () => {
+    hiddenOpen = !hiddenOpen;
+    if (audio) renderAudio(audio);
+  });
+
   function saveOrder() {
     const now = [...document.querySelectorAll('#audioRows .row')].map(r => r.dataset.input);
     // keep the position of sources that are not in OBS right now

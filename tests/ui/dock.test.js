@@ -256,6 +256,19 @@ const state = async () => (await fetch(BASE + '/state')).json();
         await m.tap('#tabAudio');
         await m.waitForSelector('#audio .row[data-input="Mic/Aux"]');
         assert.deepStrictEqual(await order(), ['PowerPoint', 'Mic/Aux', 'Desktop Audio', 'Video intro']);
+        // hide a source: it leaves the list and waits under "Tersembunyi"; unhide brings it back
+        await m.tap('#audio .row[data-input="Video intro"] .hide');
+        await m.waitForFunction(() => !document.querySelector('#audioLive .row[data-input="Video intro"], #audioOther .row[data-input="Video intro"]'));
+        assert.match(await m.textContent('#ghHidden'), /1/);
+        await m.reload();
+        await m.tap('#tabAudio');
+        await m.waitForSelector('#audio .row[data-input="Mic/Aux"]');
+        assert.strictEqual(await m.locator('#audioLive .row[data-input="Video intro"], #audioOther .row[data-input="Video intro"]').count(), 0, 'hidden must survive reload');
+        await m.tap('#ghHidden');
+        await m.waitForSelector('#hiddenList .hid[data-input="Video intro"]');
+        await m.tap('#hiddenList .hid[data-input="Video intro"] .unhide');
+        await m.waitForSelector('#audioOther .row[data-input="Video intro"]');
+        assert.ok(await m.$eval('#ghHidden', e => e.hidden), 'hidden header should go away when nothing is hidden');
         // dragging must not have changed any volume
         const vols = (await au()).inputs.map(i => i.name + ':' + i.db).join(',');
         assert.ok(vols.includes('PowerPoint:-3'), vols);
