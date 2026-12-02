@@ -14,6 +14,8 @@ sealed class TrayApp : IDisposable
     readonly ToolStripMenuItem _clickerItem;
     readonly ToolStripMenuItem _borderlessItem;
     readonly ToolStripMenuItem _focusItem;
+    readonly ToolStripMenuItem _remoteItem;
+    readonly ObsAudio _audio;
     ClickerHook? _clicker;
     const string SettingsKey = @"Software\SlideBridge";
     readonly PowerPointController _ppt = new();
@@ -57,6 +59,14 @@ sealed class TrayApp : IDisposable
         _ppt.FocusShow = _focusItem.Checked;
         menu.Items.Add(_focusItem);
         menu.Items.Add(new ToolStripSeparator());
+        _remoteItem = new ToolStripMenuItem("Remote telefon (WiFi)", null, (_, _) => ToggleRemote())
+        {
+            Checked = ReadSetting("Remote", 0) != 0,
+            ToolTipText = "Kawal slide dan volume OBS dari telefon dalam WiFi yang sama.",
+        };
+        menu.Items.Add(_remoteItem);
+        menu.Items.Add("QR code telefon && tetapan OBS…", null, (_, _) => OpenUrl($"http://127.0.0.1:{BridgeServer.DefaultPort}/pair"));
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Keluar", null, (_, _) => Quit());
 
         _icon = new NotifyIcon
@@ -68,6 +78,45 @@ sealed class TrayApp : IDisposable
         };
         _icon.DoubleClick += (_, _) => OpenDock();
         _hub.StateChanged += s => _ui.Post(_ => UpdateTooltip(s), null);
+        _audio = new ObsAudio(Settings.LoadObs);
+    }
+
+    BridgeOptions Options() => new()
+    {
+        Port = BridgeServer.DefaultPort,
+        AllowLan = _remoteItem.Checked,
+        RemoteToken = Settings.RemoteToken(),
+        Audio = _audio,
+        GetObsSettings = Settings.LoadObs,
+        SaveObsSettings = o => { Settings.SaveObs(o); _audio.Reconnect(); },
+    };
+
+    void ToggleRemote()
+    {
+        bool on = !_remoteItem.Checked;
+        using (var k = Registry.CurrentUser.CreateSubKey(SettingsKey)) k.SetValue("Remote", on ? 1 : 0, RegistryValueKind.DWord);
+        _remoteItem.Checked = on;
+        try
+        {
+            // The listening address changes (Wi-Fi or this PC only), so restart the server.
+            var old = _server;
+            if (old != null) Task.Run(async () => { await old.StopAsync(); await old.DisposeAsync(); }).Wait(5000);
+            _server = Task.Run(() => BridgeServer.StartAsync(_hub, Options())).GetAwaiter().GetResult();
+            Log.Write("remote " + (on ? "on" : "off"));
+        }
+        catch (Exception ex)
+        {
+            Log.Write("restart server: " + ex);
+            _icon.ShowBalloonTip(5000, "SlideBridge", "Tidak dapat mulakan semula server: " + ex.Message, ToolTipIcon.Error);
+            return;
+        }
+        if (on) OpenUrl($"http://127.0.0.1:{BridgeServer.DefaultPort}/pair");
+    }
+
+    static void OpenUrl(string url)
+    {
+        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+        catch (Exception ex) { Log.Write("open url: " + ex.Message); }
     }
 
     public bool Start()
@@ -75,7 +124,7 @@ sealed class TrayApp : IDisposable
         try
         {
             // Run off the UI thread: awaiting Kestrel startup on the WinForms context would deadlock.
-            _server = Task.Run(() => BridgeServer.StartAsync(_hub)).GetAwaiter().GetResult();
+            _server = Task.Run(() => BridgeServer.StartAsync(_hub, Options())).GetAwaiter().GetResult();
         }
         catch (IOException ex)
         {
@@ -86,6 +135,7 @@ sealed class TrayApp : IDisposable
         }
         _ = Task.Run(() => _hub.RunAsync(TimeSpan.FromMilliseconds(500), _cts.Token));
         _clicker = new ClickerHook(_hub) { Enabled = _clickerItem.Checked };
+        _audio.Start();
         Log.Write("started " + BridgeServer.DockUrl());
         _icon.ShowBalloonTip(3000, "SlideBridge berjalan", "Panel OBS: " + BridgeServer.DockUrl(), ToolTipIcon.Info);
         return true;
@@ -171,6 +221,7 @@ sealed class TrayApp : IDisposable
     {
         _cts.Cancel();
         _clicker?.Dispose();
+        _audio.Dispose();
         try { if (_server != null) Task.Run(() => _server.StopAsync()).Wait(3000); } catch { }
         _ppt.Dispose();
         _icon.Dispose();

@@ -68,6 +68,27 @@ Kebanyakan animasi dan video akan ikut sekali. Ada sesetengah efek khas Canva ya
 
 Untuk guna kekunci, klik dulu di dalam panel supaya panel aktif.
 
+### Remote telefon (Android / iPhone)
+
+Kawal slide dan volume OBS dari telefon. Tak perlu install app.
+
+1. Klik kanan ikon SlideBridge di tray, kemudian tandakan **Remote telefon (WiFi)**. Halaman yang ada **QR code** akan terbuka di PC.
+   - Kalau Windows tanya kebenaran firewall, tandakan **Private networks** dan tekan **Allow access**.
+2. Pastikan telefon guna **WiFi yang sama** dengan PC.
+3. Imbas QR code dengan kamera telefon, kemudian buka link tu.
+4. (Pilihan) Tambah ke skrin utama telefon. Di Chrome: menu ⋮ → **Add to Home screen**. Di Safari: **Share** → **Add to Home Screen**.
+
+Dalam telefon ada dua tab:
+- **Slide:** gambar slide LIVE, butang besar **PREV / NEXT**, **BLACK**, **MULA/HENTI**, dan grid slide. Tekan satu slide, kemudian tekan **SHOW slide n ▶ LIVE**. Kalau ada lebih dari satu fail dibuka, pilihan fail keluar di atas.
+- **Volume OBS:** slider dan butang 🔇 untuk setiap sumber audio dalam OBS.
+
+**Untuk volume OBS (sekali sahaja):**
+1. Dalam OBS, buka **Tools → WebSocket Server Settings**, tandakan **Enable WebSocket server**, kemudian klik **Show Connect Info**.
+2. Klik kanan ikon SlideBridge dan pilih **QR code telefon & tetapan OBS…**.
+3. Masukkan **Server Port** dan **Server Password**, kemudian tekan **Simpan & sambung**.
+
+Keselamatan: QR code mengandungi kod rahsia. Telefon lain dalam WiFi yang sama tak boleh kawal slide tanpa kod tu. Halaman QR dan tetapan OBS hanya boleh dibuka di PC ini sendiri.
+
 ### Video dalam slide
 
 - Video PowerPoint hanya main lancar bila **tetingkap slideshow aktif**. Sebab tu, bila awak tekan SHOW, NEXT atau PREV (dari panel atau pointer), SlideBridge akan aktifkan tetingkap slideshow dulu. Fokus kekunci ikut beralih ke slideshow. Butang panel dan pointer tetap berfungsi, dan kekunci anak panah juga terus berfungsi dalam slideshow.

@@ -8,12 +8,13 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ApplicationIcon>icon.ico</ApplicationIcon>
     <AssemblyName>SlideBridge</AssemblyName>
-    <Version>1.3.2</Version>
+    <Version>1.4.0</Version>
     <Product>SlideBridge</Product>
     <Description>OBS slideshow controller for PowerPoint</Description>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="icon.ico" LogicalName="icon.ico" />
     <ProjectReference Include="..\SlideBridge.Core\SlideBridge.Core.csproj" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
   </ItemGroup>
 </Project>
