@@ -210,12 +210,16 @@ public sealed class PowerPointController : IPresentationController, IDisposable
     /// </summary>
     public bool FocusShow { get; set; } = true;
 
-    /// <summary>Top-left pixel for the slide-only window: a second monitor if present, else the main one.</summary>
-    static (int X, int Y) ShowOrigin()
+    /// <summary>Put the slide-only window on a second monitor instead of the main one. Off by default:
+    /// the second screen is often the audience screen (OBS projector), where the window must not appear.</summary>
+    public bool OnSecondMonitor { get; set; }
+
+    /// <summary>Top-left pixel for the slide-only window.</summary>
+    (int X, int Y) ShowOrigin()
     {
         try
         {
-            var other = System.Windows.Forms.Screen.AllScreens.FirstOrDefault(sc => !sc.Primary);
+            var other = OnSecondMonitor ? System.Windows.Forms.Screen.AllScreens.FirstOrDefault(sc => !sc.Primary) : null;
             var b = (other ?? System.Windows.Forms.Screen.PrimaryScreen)!.Bounds;
             return (b.Left, b.Top);
         }
@@ -283,16 +287,15 @@ public sealed class PowerPointController : IPresentationController, IDisposable
 
         if (Borderless)
         {
-            // Make sure the full-screen window really shrank; otherwise force it with Win32.
+            // PowerPoint opens the show full screen on its own choice of monitor (often the second
+            // screen). Always pin the window to the chosen monitor and size in screen pixels.
             try
             {
                 IntPtr hwnd = new IntPtr((int)win.HWND);
-                if (GetWindowRect(hwnd, out var r) && (r.Right - r.Left > wPx + 4 || r.Bottom - r.Top > hPx + 4))
-                {
-                    var (x, y) = ShowOrigin();
-                    SetWindowPos(hwnd, IntPtr.Zero, x, y, wPx, hPx, SWP_NOZORDER | SWP_NOACTIVATE);
-                    Log.Write($"slideshow resized with SetWindowPos to {wPx}x{hPx}");
-                }
+                var (x, y) = ShowOrigin();
+                SetWindowPos(hwnd, IntPtr.Zero, x, y, wPx, hPx, SWP_NOZORDER | SWP_NOACTIVATE);
+                if (GetWindowRect(hwnd, out var r))
+                    Log.Write($"slideshow window at {r.Left},{r.Top} {r.Right - r.Left}x{r.Bottom - r.Top}");
             }
             catch (Exception ex) { Log.Write("resize via Win32 failed: " + ex.Message); }
         }

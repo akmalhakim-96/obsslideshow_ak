@@ -92,7 +92,7 @@ Keselamatan: QR code mengandungi kod rahsia. Telefon lain dalam WiFi yang sama t
 ### Video dalam slide
 
 - Video PowerPoint hanya main lancar bila **tetingkap slideshow aktif**. Sebab tu, bila awak tekan SHOW, NEXT atau PREV (dari panel atau pointer), SlideBridge akan aktifkan tetingkap slideshow dulu. Fokus kekunci ikut beralih ke slideshow. Butang panel dan pointer tetap berfungsi, dan kekunci anak panah juga terus berfungsi dalam slideshow.
-- Kalau ada monitor kedua, tetingkap slideshow akan diletakkan di monitor kedua supaya ia tak tutup OBS.
+- Tetingkap slideshow (slide sahaja) diletakkan di **monitor utama**, supaya ia tak muncul di skrin penonton atau projector. Kalau awak nak ia di monitor kedua, klik kanan ikon tray dan tandakan **Letak slideshow di monitor kedua**.
 - Untuk matikan ciri ni: klik kanan ikon tray dan buang tanda **Aktifkan slideshow bila tukar slide**.
 - Thumbnail dijana semasa slideshow belum berjalan. Untuk fail yang ada banyak slide, tunggu sekitar 1 minit selepas buka fail sebelum tekan MULA.
 

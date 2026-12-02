@@ -14,6 +14,7 @@ sealed class TrayApp : IDisposable
     readonly ToolStripMenuItem _clickerItem;
     readonly ToolStripMenuItem _borderlessItem;
     readonly ToolStripMenuItem _focusItem;
+    readonly ToolStripMenuItem _secondItem;
     readonly ToolStripMenuItem _remoteItem;
     readonly ObsAudio _audio;
     ClickerHook? _clicker;
@@ -58,6 +59,13 @@ sealed class TrayApp : IDisposable
         };
         _ppt.FocusShow = _focusItem.Checked;
         menu.Items.Add(_focusItem);
+        _secondItem = new ToolStripMenuItem("Letak slideshow di monitor kedua", null, (_, _) => ToggleSecond())
+        {
+            Checked = ReadSetting("SecondMonitor", 0) != 0,
+            ToolTipText = "Biasanya JANGAN tanda jika monitor kedua ialah skrin penonton / projector OBS.",
+        };
+        _ppt.OnSecondMonitor = _secondItem.Checked;
+        menu.Items.Add(_secondItem);
         menu.Items.Add(new ToolStripSeparator());
         _remoteItem = new ToolStripMenuItem("Remote telefon (WiFi)", null, (_, _) => ToggleRemote())
         {
@@ -172,6 +180,15 @@ sealed class TrayApp : IDisposable
     {
         using var k = Registry.CurrentUser.OpenSubKey(SettingsKey);
         return k?.GetValue(name) as int? ?? fallback;
+    }
+
+    void ToggleSecond()
+    {
+        bool on = !_secondItem.Checked;
+        using (var k = Registry.CurrentUser.CreateSubKey(SettingsKey)) k.SetValue("SecondMonitor", on ? 1 : 0, RegistryValueKind.DWord);
+        _secondItem.Checked = on;
+        _ppt.OnSecondMonitor = on;
+        _icon.ShowBalloonTip(2500, "SlideBridge", "Berkuat kuasa bila slideshow dimulakan semula (HENTI kemudian MULA).", ToolTipIcon.Info);
     }
 
     void ToggleFocus()
