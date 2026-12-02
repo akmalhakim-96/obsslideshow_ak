@@ -17,27 +17,57 @@ public sealed class PowerPointController : IPresentationController, IDisposable
     public const string NotRunning = "PowerPoint belum dibuka. Buka fail .pptx dalam PowerPoint.";
     public const string CannotAttach = "PowerPoint terbuka tetapi SlideBridge tidak dapat sambung. Pastikan PowerPoint dan SlideBridge TIDAK dibuka sebagai Administrator, kemudian tutup dan buka semula PowerPoint.";
 
-    readonly StaDispatcher _sta = new();
+    public const string MaybeElevated = "SlideBridge tidak dapat sambung ke PowerPoint. Biasanya kerana PowerPoint (atau SlideBridge) dibuka dengan \"Run as administrator\", atau ada tetingkap dialog terbuka dalam PowerPoint. Tutup PowerPoint, buka semula seperti biasa (bukan admin), kemudian tekan Refresh.";
+    public const string Hung = "PowerPoint tidak menjawab. Tutup sebarang tetingkap dialog dalam PowerPoint; SlideBridge akan cuba semula sendiri.";
+
+    StaDispatcher _sta = new();
     dynamic? _app;
     int _refresh;
 
-    public SlideState ReadState() => _sta.Invoke(() =>
+    /// <summary>
+    /// Runs a COM call on the STA thread. If PowerPoint never answers, that thread stays stuck inside
+    /// the call, so it is abandoned and a fresh one takes over: one hung call must not block forever.
+    /// </summary>
+    T Run<T>(Func<T> fn, int timeoutMs)
+    {
+        var sta = _sta;
+        try { return sta.Invoke(fn, timeoutMs); }
+        catch (TimeoutException)
+        {
+            if (ReferenceEquals(_sta, sta))
+            {
+                Log.Write("PowerPoint call timed out; starting a new COM thread");
+                _sta = new StaDispatcher();
+                _app = null;
+                _files = null;
+                sta.Dispose();
+            }
+            throw new InvalidOperationException(Hung);
+        }
+    }
+
+    public SlideState ReadState() => Run(() =>
     {
         try { return Retry(ReadStateCore); }
         catch { _files = null; throw; } // a file closed since the list was cached: re-read next poll
-    });
+    }, 10000);
 
-    public void Execute(Command c) => _sta.Invoke(() => Retry(() => { ExecuteCore(c); return 0; }));
+    public void Execute(Command c)
+    {
+        // Refresh also means "try to connect to PowerPoint again now".
+        if (c.Kind == CommandKind.Refresh) { _nextAttach = DateTime.MinValue; _files = null; }
+        Run(() => Retry(() => { ExecuteCore(c); return 0; }), 15000);
+    }
 
     public void ExportThumb(int slide, string path, int width, int height) =>
-        _sta.Invoke(() => Retry(() =>
+        Run(() => Retry(() =>
         {
             var pres = Presentation() ?? throw new InvalidOperationException(NoPresentation);
             pres.Slides.Item(slide).Export(path, "PNG", width, height);
             return 0;
         }), 30000);
 
-    public string? Notes(int slide) => _sta.Invoke(() =>
+    public string? Notes(int slide) => Run(() =>
     {
         try
         {
@@ -47,13 +77,14 @@ public sealed class PowerPointController : IPresentationController, IDisposable
             return text;
         }
         catch { return null; }
-    });
+    }, 10000);
 
     SlideState ReadStateCore()
     {
         var app = App();
         if (app == null)
-            return new SlideState(null, 0, 0, false, false, "", PowerPointProcessRunning() ? CannotAttach : NotRunning);
+            return new SlideState(null, 0, 0, false, false, "",
+                !PowerPointProcessRunning() ? NotRunning : _attachTimedOut ? MaybeElevated : CannotAttach);
         var files = CachedFiles();
         var pres = Presentation(files);
         if (pres == null) return new SlideState(null, 0, 0, false, false, "", NoPresentation);
@@ -373,22 +404,38 @@ public sealed class PowerPointController : IPresentationController, IDisposable
             if (hr != MK_E_UNAVAILABLE) LogOnce($"GetActiveObject failed 0x{hr:X8}");
             return null;
         }
+        // CreateInstance can block for minutes (PowerPoint elevated while SlideBridge is not, or a dialog
+        // open), so try it rarely, on a pool thread, and give up after a few seconds.
+        if (DateTime.UtcNow < _nextAttach) return null;
+        _nextAttach = DateTime.UtcNow.AddSeconds(20);
+        var type = Type.GetTypeFromProgID("PowerPoint.Application");
+        if (type == null) return null;
+        var attempt = Task.Run(() => Activator.CreateInstance(type));
         try
         {
-            var type = Type.GetTypeFromProgID("PowerPoint.Application");
-            if (type != null && Activator.CreateInstance(type) is { } inst)
+            if (!attempt.Wait(8000))
+            {
+                _attachTimedOut = true;
+                LogOnce($"CreateInstance did not answer in 8 s (GetActiveObject 0x{hr:X8}); elevation mismatch or dialog?");
+                return null;
+            }
+            if (attempt.Result is { } inst)
             {
                 _app = inst;
+                _attachTimedOut = false;
                 LogOnce("attached via CreateInstance to running PowerPoint");
                 return _app;
             }
         }
         catch (Exception ex)
         {
-            LogOnce($"attach failed (GetActiveObject 0x{hr:X8}): {ex.Message}");
+            LogOnce($"attach failed (GetActiveObject 0x{hr:X8}): {ex.GetBaseException().Message}");
         }
         return null;
     }
+
+    DateTime _nextAttach = DateTime.MinValue;
+    bool _attachTimedOut;
 
     static bool PowerPointProcessRunning()
     {
@@ -423,6 +470,7 @@ public sealed class PowerPointController : IPresentationController, IDisposable
     static string Hash(string s) => Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(s)))[..12].ToLowerInvariant();
 
     public void Dispose() => _sta.Dispose();
+
 
     [DllImport("ole32.dll", CharSet = CharSet.Unicode)]
     static extern int CLSIDFromProgID(string progId, out Guid clsid);

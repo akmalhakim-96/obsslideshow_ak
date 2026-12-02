@@ -124,6 +124,7 @@ Thumbnail akan dikemas kini sendiri bila fail `.pptx` disimpan (Ctrl+S).
 | Panel tulis "Terputus" | SlideBridge tak berjalan. Buka SlideBridge dari Start Menu. |
 | "PowerPoint belum dibuka" | Buka fail `.pptx` dalam PowerPoint desktop (bukan PowerPoint dalam browser). |
 | "PowerPoint terbuka tetapi SlideBridge tidak dapat sambung" | Jangan buka PowerPoint atau SlideBridge dengan "Run as administrator". Tutup PowerPoint, buka semula, dan tunggu 5 saat. |
+| "PowerPoint tidak menjawab" / "tidak dapat sambung ke PowerPoint" | Tutup tetingkap dialog dalam PowerPoint. Pastikan PowerPoint, OBS dan SlideBridge **tidak** dibuka dengan "Run as administrator". Tutup PowerPoint, buka semula, kemudian tekan ↻ Refresh. |
 | "PowerPoint sedang sibuk" | Tutup dialog yang terbuka dalam PowerPoint (Save As, Print, dan lain-lain). |
 | "Port 8765 sedang digunakan" | Ada app lain guna port 8765. Tutup app tu, atau restart PC. |
 | Video slide tiada bunyi di stream | Tambah Application Audio Capture untuk `POWERPNT.EXE`. |
