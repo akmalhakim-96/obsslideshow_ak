@@ -86,7 +86,7 @@ sealed class TrayApp : IDisposable
         };
         _icon.DoubleClick += (_, _) => OpenDock();
         _hub.StateChanged += s => _ui.Post(_ => UpdateTooltip(s), null);
-        _audio = new ObsAudio(Settings.LoadObs);
+        _audio = new ObsAudio(Settings.LoadObs) { Log = m => Log.Write(m) };
     }
 
     BridgeOptions Options() => new()

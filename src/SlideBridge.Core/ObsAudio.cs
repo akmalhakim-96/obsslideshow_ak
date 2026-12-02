@@ -30,6 +30,9 @@ public sealed class ObsAudio : IAudioMixer, IDisposable
     public ObsAudio(Func<ObsSettings?> settings) { _settings = settings; }
 
     public AudioState Current { get { lock (_gate) return _state; } }
+
+    /// <summary>Optional diagnostics sink (the tray app writes it to log.txt).</summary>
+    public Action<string>? Log { get; set; }
     public event Action<AudioState>? Changed;
 
     public void Start() => _ = Task.Run(() => LoopAsync(_cts.Token));
@@ -60,8 +63,9 @@ public sealed class ObsAudio : IAudioMixer, IDisposable
                 await RunSessionAsync(ws, s, session.Token);
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested) { /* reconnect with new settings */ }
-            catch (Exception)
+            catch (Exception ex)
             {
+                Log?.Invoke($"OBS session ended: {ex.GetType().Name} {ex.Message} (close {ws.CloseStatus})");
                 if (ws.CloseStatus == (WebSocketCloseStatus)AuthFailedClose)
                     Publish(false, "Kata laluan OBS salah. Semak di OBS: Tools → WebSocket Server Settings → Show Connect Info.");
                 else
@@ -87,6 +91,7 @@ public sealed class ObsAudio : IAudioMixer, IDisposable
             string secret = Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(s.Password + salt)));
             identify["authentication"] = Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(secret + challenge)));
         }
+        _identified = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         await SendAsync(ws, new JsonObject { ["op"] = 1, ["d"] = identify }, ct);
 
         var reader = Task.Run(() => ReadLoopAsync(ws, ct), ct);
@@ -100,9 +105,9 @@ public sealed class ObsAudio : IAudioMixer, IDisposable
 
     async Task<bool> ReceiveIdentifiedAsync(Task reader)
     {
-        _identified = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var done = await Task.WhenAny(_identified.Task, reader, Task.Delay(5000));
-        if (done == _identified.Task) return true;
+        var identified = _identified!;
+        var done = await Task.WhenAny(identified.Task, reader, Task.Delay(5000));
+        if (done == identified.Task) return true;
         if (done == reader) await reader; // surfaces the close (wrong password) as an exception
         throw new IOException("OBS did not identify");
     }
@@ -140,13 +145,26 @@ public sealed class ObsAudio : IAudioMixer, IDisposable
         }
     }
 
+    /// <summary>OBS reports silence as -inf, which arrives as null.</summary>
+    static double Db(JsonNode? n)
+    {
+        try { var v = n?.GetValue<double>() ?? -100; return double.IsFinite(v) ? Math.Max(-100, v) : -100; }
+        catch { return -100; }
+    }
+
     void OnEvent(string? type, JsonNode? data)
+    {
+        // A malformed event must never drop the connection.
+        try { OnEventCore(type, data); } catch { }
+    }
+
+    void OnEventCore(string? type, JsonNode? data)
     {
         string? name = data?["inputName"]?.GetValue<string>();
         switch (type)
         {
             case "InputVolumeChanged" when name != null:
-                Update(name, i => i with { Db = data!["inputVolumeDb"]!.GetValue<double>() });
+                Update(name, i => i with { Db = Db(data?["inputVolumeDb"]) });
                 break;
             case "InputMuteStateChanged" when name != null:
                 Update(name, i => i with { Muted = data!["inputMuted"]!.GetValue<bool>() });
@@ -172,8 +190,7 @@ public sealed class ObsAudio : IAudioMixer, IDisposable
                     // Sources without audio (window capture, images...) answer this request with an error.
                     var vol = await RequestAsync("GetInputVolume", new JsonObject { ["inputName"] = name });
                     var mute = await RequestAsync("GetInputMute", new JsonObject { ["inputName"] = name });
-                    double db = vol?["inputVolumeDb"]?.GetValue<double>() ?? -100;
-                    result.Add(new AudioInput(name, double.IsFinite(db) ? db : -100, mute?["inputMuted"]?.GetValue<bool>() ?? false));
+                    result.Add(new AudioInput(name, Db(vol?["inputVolumeDb"]), mute?["inputMuted"]?.GetValue<bool>() ?? false));
                 }
                 catch (InvalidOperationException) { }
             }
@@ -237,7 +254,11 @@ public sealed class ObsAudio : IAudioMixer, IDisposable
             changed = !next.Equals(_state);
             _state = next;
         }
-        if (changed) Changed?.Invoke(next);
+        if (changed)
+        {
+            Log?.Invoke(connected ? $"OBS connected, {next.Inputs.Count} audio sources" : "OBS: " + error);
+            Changed?.Invoke(next);
+        }
     }
 
     static async Task Delay(int ms, CancellationToken ct)

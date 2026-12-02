@@ -78,7 +78,8 @@ sealed class FakeObs : IAsyncDisposable
                 case "SetInputVolume":
                     var db = data!["inputVolumeDb"]!.GetValue<double>();
                     Audio[input!] = (db, Audio[input!].muted);
-                    evt = new { op = 5, d = new { eventType = "InputVolumeChanged", eventIntent = 8, eventData = new { inputName = input, inputVolumeDb = db, inputVolumeMul = Math.Pow(10, db / 20) } } };
+                    // Real OBS reports silence as -inf, which its JSON writer emits as null.
+                    evt = new { op = 5, d = new { eventType = "InputVolumeChanged", eventIntent = 8, eventData = new { inputName = input, inputVolumeDb = db <= -100 ? (double?)null : db, inputVolumeMul = db <= -100 ? 0 : Math.Pow(10, db / 20) } } };
                     break;
                 case "SetInputMute":
                     var mu = data!["inputMuted"]!.GetValue<bool>();
@@ -144,6 +145,22 @@ public class ObsAudioTests
         var s = await WaitFor(audio, x => x.Inputs.Any(i => i.Name == "Desktop Audio" && i.Muted) && x.Inputs.Any(i => i.Name == "Mic/Aux" && Math.Abs(i.Db + 20) < 0.1));
         Assert.Equal(-20, obs.Audio["Mic/Aux"].db, 1);
         Assert.True(s.Inputs.Single(i => i.Name == "Desktop Audio").Muted);
+    }
+
+    [Fact]
+    public async Task Volume_to_silence_keeps_the_connection()
+    {
+        int port = Interlocked.Increment(ref _port);
+        await using var obs = await FakeObs.StartAsync(port);
+        using var audio = new ObsAudio(() => new ObsSettings(port, FakeObs.Password));
+        audio.Start();
+        await WaitFor(audio, x => x.Connected);
+        await audio.SetVolumeAsync("Mic/Aux", -100);
+        await Task.Delay(300);
+        await audio.SetMuteAsync("Mic/Aux", true);
+        var s = await WaitFor(audio, x => x.Inputs.Any(i => i.Name == "Mic/Aux" && i.Muted));
+        Assert.True(s.Connected, s.Error);
+        Assert.Equal(-100, s.Inputs.Single(i => i.Name == "Mic/Aux").Db, 1);
     }
 
     [Fact]

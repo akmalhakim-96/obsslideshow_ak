@@ -8,7 +8,7 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ApplicationIcon>icon.ico</ApplicationIcon>
     <AssemblyName>SlideBridge</AssemblyName>
-    <Version>1.4.3</Version>
+    <Version>1.4.4</Version>
     <Product>SlideBridge</Product>
     <Description>OBS slideshow controller for PowerPoint</Description>
   </PropertyGroup>
