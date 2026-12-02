@@ -80,6 +80,7 @@ Kawal slide dan volume OBS dari telefon. Tak perlu install app.
 
 Dalam telefon ada dua tab:
 - **Slide:** gambar slide LIVE, dengan **3 slide seterusnya** (NEXT 1, 2, 3) di bawahnya. Ada butang besar **PREV / NEXT**, **BLACK**, **MULA/HENTI**, dan grid slide. **Double-tap** mana-mana slide untuk terus live. Atau tap sekali untuk pilih, kemudian tekan **SHOW slide n ▶ LIVE**. Kalau ada lebih dari satu fail dibuka, pilihan fail keluar di atas.
+- **Volume cepat:** di bahagian atas tab Slide ada satu slider volume. Pilih sumber audio dalam dropdown 🔊. Pilihan tu disimpan dalam telefon.
 - **Volume OBS:** slider dan butang 🔇 untuk setiap sumber audio dalam OBS. Untuk susun semula, tekan dan tahan **☰** di kiri, kemudian seret ke atas atau ke bawah. Susunan disimpan dalam telefon tersebut. Sumber yang **sedang keluar di OBS** (Desktop Audio, Mic, dan media dalam scene yang sedang live) dipaparkan di bahagian **🔴 LIVE SEKARANG** di atas. Yang lain dipaparkan di bahagian **LAIN-LAIN** di bawah. Tekan **👁 Sembunyi** untuk sorokkan sumber yang tak perlu. Sumber tu akan masuk ke bahagian **TERSEMBUNYI** di bawah sekali, dan awak boleh tekan **Tunjuk** di situ untuk keluarkan semula.
 
 **Untuk volume OBS (sekali sahaja):**

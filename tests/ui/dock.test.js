@@ -224,7 +224,23 @@ const state = async () => (await fetch(BASE + '/state')).json();
         await m.tap('#grid .thumb[data-slide="5"]');
         await m.tap('#btnShow');
         await m.waitForSelector('#grid .thumb[data-slide="5"].live');
+        await m.waitForSelector('#quickVol:not([hidden])');
         await m.screenshot({ path: path.join(ROOT, 'docs/remote-slides.png') });
+        // one quick volume slider above the slide, for a source the user picks
+        await m.waitForSelector('#quickVol:not([hidden]) #qvSource option[value="Desktop Audio"]', { state: 'attached' });
+        assert.strictEqual(await m.$eval('#qvSource', e => e.value), 'Mic/Aux', 'defaults to first live source');
+        await m.selectOption('#qvSource', 'PowerPoint');
+        await m.$eval('#qvRange', el => { el.value = '-12'; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); });
+        await m.waitForFunction(async () => (await (await fetch('/obs/status')).json()).inputs.find(i => i.name === 'PowerPoint').db === -12);
+        await m.tap('#qvMute');
+        await m.waitForFunction(async () => (await (await fetch('/obs/status')).json()).inputs.find(i => i.name === 'PowerPoint').muted === true);
+        await m.waitForSelector('#quickVol.muted');
+        await m.tap('#qvMute');
+        await m.waitForFunction(async () => (await (await fetch('/obs/status')).json()).inputs.find(i => i.name === 'PowerPoint').muted === false);
+        await m.reload();
+        await m.waitForSelector('#quickVol:not([hidden]) #qvSource option[value="PowerPoint"]', { state: 'attached' });
+        assert.strictEqual(await m.$eval('#qvSource', e => e.value), 'PowerPoint', 'choice kept after reload');
+        assert.strictEqual(await m.$eval('#qvRange', e => e.value), '-12');
         // audio tab
         await m.tap('#tabAudio');
         await m.waitForSelector('#audio .row[data-input="Mic/Aux"]');
@@ -271,7 +287,7 @@ const state = async () => (await fetch(BASE + '/state')).json();
         assert.ok(await m.$eval('#ghHidden', e => e.hidden), 'hidden header should go away when nothing is hidden');
         // dragging must not have changed any volume
         const vols = (await au()).inputs.map(i => i.name + ':' + i.db).join(',');
-        assert.ok(vols.includes('PowerPoint:-3'), vols);
+        assert.ok(vols.includes('PowerPoint:-12'), vols);
         await ctx.close();
       } finally { await stop(ph); }
     });

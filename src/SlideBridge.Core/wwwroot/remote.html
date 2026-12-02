@@ -61,6 +61,11 @@
   .gh[hidden] { display: none; }
   #audioLive .row { border-left: 4px solid var(--live); }
   #audioOther .row { opacity: .85; }
+  .row.quick { margin-bottom: 10px; padding: 8px 12px 6px; }
+  .row.quick[hidden] { display: none; }
+  .row.quick .qlbl { flex: none; }
+  #qvSource { flex: 1; min-width: 0; background: var(--bg); color: var(--fg); border: 1px solid #444; border-radius: 8px; padding: 7px 8px; font-size: 15px; }
+  .row.quick input[type=range] { margin-top: 4px; }
   .row .hide { padding: 8px 10px; font-size: 14px; background: transparent; color: var(--dim); }
   button.hiddenhead { display: block; width: 100%; text-align: left; background: transparent; padding: 10px 2px; margin-top: 16px; }
   button.hiddenhead[hidden] { display: none; }
@@ -92,6 +97,15 @@
 </header>
 <main>
   <section id="slides">
+    <div class="row quick" id="quickVol" hidden>
+      <div class="top">
+        <span class="qlbl">🔊</span>
+        <select id="qvSource" aria-label="Sumber audio"></select>
+        <span class="db" id="qvDb"></span>
+        <button class="mute" id="qvMute">🔇</button>
+      </div>
+      <input type="range" id="qvRange" min="-60" max="0" step="0.5" aria-label="Volume">
+    </div>
     <div class="lbl" id="liveLabel">LIVE</div>
     <div class="frame" id="liveFrame"><img id="liveImg" alt=""><div class="empty" id="liveEmpty">Slideshow belum mula</div></div>
     <div id="upnextWrap">
@@ -255,6 +269,7 @@
 
   function renderAudio(a) {
     audio = a;
+    renderQuick(a);
     const status = $('audioStatus');
     status.className = a.connected ? '' : 'bad';
     status.textContent = a.connected
@@ -312,6 +327,66 @@
       }
     }
   }
+
+  // ---- quick volume above the slide (source chosen on this phone) ----
+  const QUICK_KEY = 'sb.quickVol';
+  let qvDragging = false, qvLast = 0;
+  function quickName(a) {
+    const names = a.inputs.map(i => i.name);
+    let saved = null; try { saved = localStorage.getItem(QUICK_KEY); } catch {}
+    if (saved && names.includes(saved)) return saved;
+    const hidden = new Set(savedHidden());
+    const ordered = sortByOrder(names).filter(n => !hidden.has(n));
+    const live = ordered.filter(n => (a.inputs.find(i => i.name === n) || {}).live);
+    return live[0] || ordered[0] || names[0] || null;
+  }
+  function renderQuick(a) {
+    const box = $('quickVol');
+    const name = a.connected ? quickName(a) : null;
+    box.hidden = !name;
+    if (!name) return;
+    const sel = $('qvSource');
+    const hidden = new Set(savedHidden());
+    const opts = sortByOrder(a.inputs.map(i => i.name)).filter(n => !hidden.has(n) || n === name);
+    const key = opts.join('\n');
+    if (sel.dataset.key !== key) {
+      sel.textContent = '';
+      for (const n of opts) {
+        const o = document.createElement('option');
+        o.value = n;
+        o.textContent = ((a.inputs.find(i => i.name === n) || {}).live ? '🔴 ' : '') + n;
+        sel.appendChild(o);
+      }
+      sel.dataset.key = key;
+    }
+    if (document.activeElement !== sel) sel.value = name;
+    const cur = a.inputs.find(i => i.name === name);
+    box.classList.toggle('muted', !!cur.muted);
+    if (!qvDragging) {
+      $('qvRange').value = String(Math.max(MIN_DB, Math.min(0, cur.db)));
+      $('qvDb').textContent = fmt(cur.db < MIN_DB ? MIN_DB : cur.db);
+    }
+  }
+  $('qvSource').addEventListener('change', e => {
+    try { localStorage.setItem(QUICK_KEY, e.target.value); } catch {}
+    e.target.blur();
+    if (audio) renderQuick(audio);
+  });
+  const qvPush = force => {
+    const name = $('qvSource').value;
+    if (!name) return;
+    const db = Number($('qvRange').value);
+    $('qvDb').textContent = fmt(db);
+    const now = Date.now();
+    if (force || now - qvLast > 80) { qvLast = now; send({ cmd: 'volume', input: name, db: db <= MIN_DB ? -100 : db }); }
+  };
+  $('qvRange').addEventListener('input', () => { qvDragging = true; qvPush(false); });
+  $('qvRange').addEventListener('change', () => { qvPush(true); qvDragging = false; });
+  $('qvMute').addEventListener('click', () => {
+    const name = $('qvSource').value;
+    const cur = audio && audio.inputs.find(i => i.name === name);
+    if (cur) send({ cmd: 'mute', input: name, muted: !cur.muted });
+  });
 
   // ---- audio row order (kept on this phone) ----
   const ORDER_KEY = 'sb.audioOrder';
