@@ -16,8 +16,8 @@ var cts = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
 AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { cts.Cancel(); } catch (ObjectDisposedException) { } };
 
-var app = await BridgeServer.StartAsync(hub, port);
-Console.WriteLine($"SlideBridge demo: {BridgeServer.DockUrl(port)}");
+var app = await BridgeServer.StartAsync(hub, new BridgeOptions { Port = port, Audio = new DemoAudio() });
+Console.WriteLine($"SlideBridge demo: {BridgeServer.DockUrl(port)}  remote: http://127.0.0.1:{port}/remote");
 await hub.RunAsync(TimeSpan.FromMilliseconds(300), cts.Token);
 await app.StopAsync();
 try { Directory.Delete(cache, true); } catch { }
