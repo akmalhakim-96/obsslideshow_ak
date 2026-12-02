@@ -207,6 +207,23 @@ const state = async () => (await fetch(BASE + '/state')).json();
         assert.ok(await m.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'horizontal scroll on phone');
         const r = await m.evaluate(() => document.querySelector('#btnNext').getBoundingClientRect().height);
         assert.ok(r >= 64, 'NEXT button too small for a thumb: ' + r);
+        // upcoming slides under the live picture: live is 5, so 6, 7, 8
+        await m.waitForFunction(() => [...document.querySelectorAll('#upnext .up')].map(e => e.dataset.slide).join(',') === '6,7,8');
+        // double-tap a thumbnail sends it live at once
+        await m.tap('#grid .thumb[data-slide="7"]');
+        await m.tap('#grid .thumb[data-slide="7"]');
+        await m.waitForSelector('#grid .thumb[data-slide="7"].live');
+        assert.strictEqual((await st()).liveSlide, 7);
+        await m.waitForFunction(() => [...document.querySelectorAll('#upnext .up')].map(e => e.dataset.slide).join(',') === '8');
+        // two single taps far apart only select
+        await m.tap('#grid .thumb[data-slide="3"]');
+        await m.waitForTimeout(700);
+        await m.tap('#grid .thumb[data-slide="3"]');
+        await m.waitForTimeout(300);
+        assert.strictEqual((await st()).liveSlide, 7, 'slow taps must not go live');
+        await m.tap('#grid .thumb[data-slide="5"]');
+        await m.tap('#btnShow');
+        await m.waitForSelector('#grid .thumb[data-slide="5"].live');
         await m.screenshot({ path: path.join(ROOT, 'docs/remote-slides.png') });
         // audio tab
         await m.tap('#tabAudio');

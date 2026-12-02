@@ -79,7 +79,7 @@ Kawal slide dan volume OBS dari telefon. Tak perlu install app.
 4. (Pilihan) Tambah ke skrin utama telefon. Di Chrome: menu ⋮ → **Add to Home screen**. Di Safari: **Share** → **Add to Home Screen**.
 
 Dalam telefon ada dua tab:
-- **Slide:** gambar slide LIVE, butang besar **PREV / NEXT**, **BLACK**, **MULA/HENTI**, dan grid slide. Tekan satu slide, kemudian tekan **SHOW slide n ▶ LIVE**. Kalau ada lebih dari satu fail dibuka, pilihan fail keluar di atas.
+- **Slide:** gambar slide LIVE, dengan **3 slide seterusnya** (NEXT 1, 2, 3) di bawahnya. Ada butang besar **PREV / NEXT**, **BLACK**, **MULA/HENTI**, dan grid slide. **Double-tap** mana-mana slide untuk terus live. Atau tap sekali untuk pilih, kemudian tekan **SHOW slide n ▶ LIVE**. Kalau ada lebih dari satu fail dibuka, pilihan fail keluar di atas.
 - **Volume OBS:** slider dan butang 🔇 untuk setiap sumber audio dalam OBS.
 
 **Untuk volume OBS (sekali sahaja):**
