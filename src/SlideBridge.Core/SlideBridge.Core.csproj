@@ -8,5 +8,9 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <EmbeddedResource Include="wwwroot/dock.html" LogicalName="dock.html" />
+    <EmbeddedResource Include="wwwroot/remote.html" LogicalName="remote.html" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="QRCoder" Version="1.6.0" />
   </ItemGroup>
 </Project>

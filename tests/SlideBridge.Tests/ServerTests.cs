@@ -76,8 +76,9 @@ public class ServerTests : IAsyncLifetime
         Assert.Contains("\"type\":\"state\"", first);
         await ws.SendAsync(Encoding.UTF8.GetBytes("{\"cmd\":\"show\",\"slide\":4}"), WebSocketMessageType.Text, true, default);
         await ws.SendAsync(Encoding.UTF8.GetBytes("garbage"), WebSocketMessageType.Text, true, default);
-        var next = await Receive(ws);
-        Assert.Contains("\"liveSlide\":4", next);
+        string next;
+        do next = await Receive(ws); while (!next.Contains("\"liveSlide\":4"));
+        Assert.Contains("\"type\":\"state\"", next);
     }
 
     [Fact]

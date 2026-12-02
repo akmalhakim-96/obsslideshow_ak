@@ -1,0 +1,21 @@
+namespace SlideBridge.Core;
+
+public sealed class BridgeOptions
+{
+    public int Port { get; init; } = BridgeServer.DefaultPort;
+
+    /// <summary>Listen on the Wi-Fi as well, for the phone remote. Requests from the network need <see cref="RemoteToken"/>.</summary>
+    public bool AllowLan { get; init; }
+
+    public string? RemoteToken { get; init; }
+
+    /// <summary>OBS audio control for the phone remote; null when not available.</summary>
+    public IAudioMixer? Audio { get; init; }
+
+    /// <summary>Called when the OBS WebSocket settings are saved on the pair page (this PC only).</summary>
+    public Action<ObsSettings>? SaveObsSettings { get; init; }
+
+    public ObsSettings? ObsSettings { get; init; }
+}
+
+public sealed record ObsSettings(int Port, string Password);
