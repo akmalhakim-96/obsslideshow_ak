@@ -73,7 +73,7 @@
 </head>
 <body>
 <header>
-  <b>OBS Slideshow</b>
+  <b>OBS Slideshow <span style="font-weight:400;font-size:11px;color:var(--dim)">{{VERSION}}</span></b>
   <span id="status">● Terputus — sedang sambung ke SlideBridge…</span>
 </header>
 <main>
@@ -111,6 +111,7 @@
 </main>
 <script>
 (() => {
+  const PAGE_VERSION = '{{VERSION}}';
   const $ = id => document.getElementById(id);
   // Rows in the grid depend on the dock width; ↑/↓ move by one row.
   const cols = () => Math.max(1, getComputedStyle($('grid')).gridTemplateColumns.split(' ').length);
@@ -122,6 +123,13 @@
 
   function connect() {
     ws = new WebSocket(`ws://${location.host}/ws`);
+    // After SlideBridge is updated on the PC, reload so this page is the new version too.
+    ws.addEventListener('open', async () => {
+      try {
+        const v = (await (await fetch('/version', { cache: 'no-store' })).text()).trim();
+        if (v && ('v' + v) !== PAGE_VERSION) location.reload();
+      } catch {}
+    });
     ws.onmessage = e => {
       let m; try { m = JSON.parse(e.data); } catch { return; }
       if (m.type === 'state') render(m);

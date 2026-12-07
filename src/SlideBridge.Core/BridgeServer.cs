@@ -13,6 +13,16 @@ public static class BridgeServer
 {
     public const int DefaultPort = 8765;
 
+    /// <summary>Version of the running program (from the .exe built by CI), e.g. "1.5.3".</summary>
+    public static string AppVersion
+    {
+        get
+        {
+            var v = (System.Reflection.Assembly.GetEntryAssembly() ?? typeof(BridgeServer).Assembly).GetName().Version;
+            return v == null ? "?" : $"{v.Major}.{v.Minor}.{v.Build}";
+        }
+    }
+
     public static string DockUrl(int port = DefaultPort) => $"http://127.0.0.1:{port}/dock";
 
     /// <exception cref="IOException">The port is already in use.</exception>
@@ -58,11 +68,19 @@ public static class BridgeServer
         });
         app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(10) });
 
-        var dockHtml = LoadResource("dock.html");
-        var remoteHtml = LoadResource("remote.html");
+        var version = "v" + opt.Version;
+        var dockHtml = LoadResource("dock.html").Replace("{{VERSION}}", version);
+        var remoteHtml = LoadResource("remote.html").Replace("{{VERSION}}", version);
+        // Pages must never come from a browser cache, or a phone keeps showing an old version.
+        IResult Page(HttpContext ctx, string html)
+        {
+            ctx.Response.Headers.CacheControl = "no-store";
+            return Results.Text(html, "text/html", Encoding.UTF8);
+        }
         app.MapGet("/", () => Results.Redirect("/dock"));
-        app.MapGet("/dock", () => Results.Text(dockHtml, "text/html", Encoding.UTF8));
-        app.MapGet("/remote", () => Results.Text(remoteHtml, "text/html", Encoding.UTF8));
+        app.MapGet("/dock", (HttpContext ctx) => Page(ctx, dockHtml));
+        app.MapGet("/remote", (HttpContext ctx) => Page(ctx, remoteHtml));
+        app.MapGet("/version", () => Results.Text(opt.Version, "text/plain", Encoding.UTF8));
         app.MapGet("/remote.webmanifest", () => Results.Text(Manifest, "application/manifest+json", Encoding.UTF8));
         app.MapGet("/state", () => Results.Text(hub.Current.ToJson(), "application/json", Encoding.UTF8));
         app.MapGet("/thumb/{n:int}", (int n) => Image(hub, n, large: false));

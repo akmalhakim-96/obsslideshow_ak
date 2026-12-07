@@ -4,6 +4,9 @@ public sealed class BridgeOptions
 {
     public int Port { get; init; } = BridgeServer.DefaultPort;
 
+    /// <summary>Shown on the dock and the phone page so the user can see which version is running.</summary>
+    public string Version { get; init; } = BridgeServer.AppVersion;
+
     /// <summary>Listen on the Wi-Fi as well, for the phone remote. Requests from the network need <see cref="RemoteToken"/>.</summary>
     public bool AllowLan { get; init; }
 

@@ -62,7 +62,7 @@ public class RemoteServerTests : IAsyncLifetime
     {
         var hub = new SlideHub(new DemoController(6), _cache);
         hub.Poll();
-        _app = await BridgeServer.StartAsync(hub, new BridgeOptions { Port = _port, AllowLan = true, RemoteToken = Token });
+        _app = await BridgeServer.StartAsync(hub, new BridgeOptions { Port = _port, AllowLan = true, RemoteToken = Token, Version = "9.8.7" });
     }
 
     public async Task DisposeAsync()
@@ -87,6 +87,16 @@ public class RemoteServerTests : IAsyncLifetime
     {
         var r = await _http.GetAsync($"http://127.0.0.1:{_port}/remote");
         Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("/remote")]
+    [InlineData("/dock")]
+    public async Task Pages_show_the_version_and_are_never_cached(string page)
+    {
+        var r = await _http.GetAsync($"http://127.0.0.1:{_port}{page}");
+        Assert.Contains("v9.8.7", await r.Content.ReadAsStringAsync());
+        Assert.True(r.Headers.CacheControl?.NoStore, "phone browsers must not keep an old page");
     }
 
     [Fact]

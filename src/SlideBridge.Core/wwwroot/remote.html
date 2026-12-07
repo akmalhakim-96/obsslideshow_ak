@@ -15,6 +15,9 @@
   html, body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.35 system-ui, "Segoe UI", Roboto, Arial, sans-serif; overflow-x: hidden; }
   body { padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
   header { position: sticky; top: 0; z-index: 5; background: var(--bg2); padding: 8px 12px; }
+  .hdr { display: flex; align-items: center; gap: 8px; }
+  .hdr #status { flex: 1; min-width: 0; }
+  .ver { flex: none; font-size: 11px; color: var(--dim); background: #ffffff10; border-radius: 4px; padding: 1px 6px; }
   #status { font-size: 13px; color: var(--live); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #status.ok { color: var(--prev); } #status.warn { color: #f3a712; }
   #pres { width: 100%; margin-top: 6px; background: var(--bg); color: var(--fg); border: 1px solid #444; border-radius: 8px; padding: 8px; font-size: 15px; }
@@ -88,7 +91,7 @@
 </head>
 <body>
 <header>
-  <div id="status">● Menyambung…</div>
+  <div class="hdr"><div id="status">● Menyambung…</div><span class="ver" id="ver">SlideBridge {{VERSION}}</span></div>
   <select id="pres" hidden></select>
   <div class="tabs">
     <button id="tabSlides" class="on">Slide</button>
@@ -139,6 +142,7 @@
 </main>
 <script>
 (() => {
+  const PAGE_VERSION = '{{VERSION}}';
   const $ = id => document.getElementById(id);
   let ws = null, st = null, pick = 0, builtFor = null, audio = null;
 
@@ -147,6 +151,13 @@
 
   function connect() {
     ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+    // After SlideBridge is updated on the PC, reload so this page is the new version too.
+    ws.addEventListener('open', async () => {
+      try {
+        const v = (await (await fetch('/version', { cache: 'no-store' })).text()).trim();
+        if (v && ('v' + v) !== PAGE_VERSION) location.reload();
+      } catch {}
+    });
     ws.onmessage = e => {
       let m; try { m = JSON.parse(e.data); } catch { return; }
       if (m.type === 'state') render(m);

@@ -195,6 +195,7 @@ const state = async () => (await fetch(BASE + '/state')).json();
         await m.goto(B + '/remote');
         await m.waitForSelector('#grid .thumb[data-slide="8"]');
         await m.waitForFunction(() => document.querySelector('#status').textContent.includes('Demo.pptx'));
+        assert.match(await m.textContent('#ver'), /SlideBridge v\d+\.\d+\.\d+/);
         await m.tap('#btnNext');
         await m.waitForFunction(async () => (await (await fetch('/state')).json()).liveSlide === 1);
         await m.tap('#btnNext');

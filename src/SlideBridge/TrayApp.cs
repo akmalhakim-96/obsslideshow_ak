@@ -31,6 +31,8 @@ sealed class TrayApp : IDisposable
         _hub = new SlideHub(_ppt, Path.Combine(Log.Dir, "thumbs"));
 
         var menu = new ContextMenuStrip();
+        menu.Items.Add(new ToolStripMenuItem("SlideBridge v" + BridgeServer.AppVersion) { Enabled = false });
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Buka panel (pelayar)", null, (_, _) => OpenDock());
         menu.Items.Add("Salin URL dock untuk OBS", null, (_, _) =>
         {
@@ -145,7 +147,7 @@ sealed class TrayApp : IDisposable
         _clicker = new ClickerHook(_hub) { Enabled = _clickerItem.Checked };
         _audio.Start();
         Log.Write("started " + BridgeServer.DockUrl());
-        _icon.ShowBalloonTip(3000, "SlideBridge berjalan", "Panel OBS: " + BridgeServer.DockUrl(), ToolTipIcon.Info);
+        _icon.ShowBalloonTip(3000, "SlideBridge v" + BridgeServer.AppVersion + " berjalan", "Panel OBS: " + BridgeServer.DockUrl(), ToolTipIcon.Info);
         return true;
     }
 
